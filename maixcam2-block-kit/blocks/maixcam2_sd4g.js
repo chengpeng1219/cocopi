@@ -1,5 +1,5 @@
 /*
- * 文生圖／圖生圖（lcm-lora-sdv1-5），4G 版 MaixCAM2 才跑得動。
+ * 文生圖／圖生圖（lcm-lora-sdv1-5），4G 版 cocopi2 才跑得動。
  *
  * 為什麼另開一個檔、不塞進 maixcam2_llm4g.js：那支講的是語音問答（Qwen、
  * SenseVoice），這支是完全不同的一顆模型和一套依賴（torch／diffusers）。

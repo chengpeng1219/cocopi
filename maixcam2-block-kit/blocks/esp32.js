@@ -3211,7 +3211,7 @@ Blockly.Blocks['esp32_main_controller_wifi_disconnect'] = {
 Blockly.Python['esp32_main_controller_wifi_disconnect'] = function (block) {
     // TODO: Assemble Python into code variable.
     Blockly.Python.definitions_['v831_import_os'] = 'import os\n'
-    // pi2：maix 的 Wifi.disconnect() 在 MaixCAM2 沒實作（throw ERR_NOT_IMPL）。
+    // pi2：maix 的 Wifi.disconnect() 在 cocopi2 沒實作（throw ERR_NOT_IMPL）。
     // 不能用 systemctl stop wifi——udhcpc.service Requires=wifi，會一起停掉，之後「連接」拿不到 IP。
     // 只斷 wpa_supplicant 的話 wlan0 還留著舊 IP，所以要一併清掉
     var code = 'os.system("wpa_cli -i wlan0 disconnect >/dev/null; ip addr flush dev wlan0")\n';

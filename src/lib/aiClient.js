@@ -1,3 +1,5 @@
+import { normalizeProductBrand } from './brandText.js';
+
 export function extractPythonCode(rawContent) {
   const raw = String(rawContent || '').trim();
   const codeMatch = raw.match(/```(?:python)?\s*([\s\S]*?)```/i);
@@ -34,12 +36,12 @@ export async function requestMaixPyCode(
   }
 
   return {
-    content,
-    code: payload?.code || extractPythonCode(content),
+    content: normalizeProductBrand(content),
+    code: normalizeProductBrand(payload?.code || extractPythonCode(content)),
     model: payload?.model || '',
     validation: payload?.validation || null,
-    templates: payload?.templates || [],
-    references: payload?.references || []
+    templates: (payload?.templates || []).map(normalizeProductBrand),
+    references: (payload?.references || []).map(normalizeProductBrand)
   };
 }
 

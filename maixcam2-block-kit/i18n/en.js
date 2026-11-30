@@ -5412,7 +5412,7 @@ Blockly.Msg.AIGC_select_model = "Select the model to be used";
 // 第三方传感器
 Blockly.Msg.room_water_temperature_text = "Obtaining room/water temperature sensor values";
 
-// MaixCAM2 圖像分類（nn.Classifier）
+// cocopi2 圖像分類（nn.Classifier）
 Blockly.Msg.maixcam2_cls_init_title = "Initialize image classification model (1000 classes)";
 Blockly.Msg.maixcam2_cls_classify_title = "Classify image, source:";
 Blockly.Msg.maixcam2_cls_result_get = "Get classification result:";

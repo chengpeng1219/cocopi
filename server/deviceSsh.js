@@ -1,4 +1,5 @@
 import ssh2 from 'ssh2';
+import { createHash } from 'node:crypto';
 
 const { Client } = ssh2;
 
@@ -7,6 +8,8 @@ const DEFAULT_USER = 'root';
 const MAX_BODY_BYTES = 512 * 1024;
 const MAX_COMMAND_LENGTH = 400 * 1024;
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
+const SSH_POOL_IDLE_MS = 30_000;
+const sshPool = new Map();
 
 class RequestError extends Error {
   constructor(statusCode, message) {
@@ -92,9 +95,100 @@ function friendlySshError(error) {
   return message;
 }
 
-function runSshCommand({ host, port, username, password, command, timeoutMs }) {
+function getSshPoolKey({ host, port, username, password }) {
+  const secret = createHash('sha256').update(String(password)).digest('hex');
+  return `${host}:${port}:${username}:${secret}`;
+}
+
+function closePooledClient(key, entry) {
+  if (entry.idleTimer) clearTimeout(entry.idleTimer);
+  entry.idleTimer = null;
+  entry.closed = true;
+  if (sshPool.get(key) === entry) sshPool.delete(key);
+  entry.client.end();
+}
+
+async function acquireSshClient(options) {
+  const key = getSshPoolKey(options);
+  let entry = sshPool.get(key);
+  if (entry && !entry.closed && !entry.broken) {
+    if (entry.idleTimer) clearTimeout(entry.idleTimer);
+    entry.idleTimer = null;
+    await entry.ready;
+    return { key, entry };
+  }
+
+  const client = new Client();
+  entry = {
+    client,
+    ready: null,
+    active: 0,
+    idleTimer: null,
+    closed: false,
+    broken: false
+  };
+  entry.ready = new Promise((resolve, reject) => {
+    client.once('ready', resolve);
+    client.once('error', reject);
+    client.connect({
+      host: options.host,
+      port: options.port,
+      username: options.username,
+      password: options.password,
+      readyTimeout: 8_000,
+      keepaliveInterval: 5_000,
+      keepaliveCountMax: 2
+    });
+  });
+  client.on('error', () => {
+    entry.broken = true;
+    if (entry.active === 0) closePooledClient(key, entry);
+  });
+  client.on('close', () => {
+    entry.closed = true;
+    if (sshPool.get(key) === entry) sshPool.delete(key);
+  });
+  sshPool.set(key, entry);
+  try {
+    await entry.ready;
+    return { key, entry };
+  } catch (error) {
+    closePooledClient(key, entry);
+    throw error;
+  }
+}
+
+function releaseSshClient(key, entry) {
+  entry.active = Math.max(0, entry.active - 1);
+  if (entry.active > 0) return;
+  if (entry.broken) {
+    closePooledClient(key, entry);
+    return;
+  }
+  if (entry.idleTimer) clearTimeout(entry.idleTimer);
+  entry.idleTimer = setTimeout(() => closePooledClient(key, entry), SSH_POOL_IDLE_MS);
+  entry.idleTimer.unref?.();
+}
+
+async function runSshCommand({ host, port, username, password, command, timeoutMs }) {
+  let pooled;
+  try {
+    pooled = await acquireSshClient({ host, port, username, password });
+  } catch (error) {
+    return {
+      ok: false,
+      code: null,
+      stdout: '',
+      stderr: '',
+      error: friendlySshError(error),
+      outputTruncated: false
+    };
+  }
+
+  const { key, entry } = pooled;
+  const client = entry.client;
+  entry.active += 1;
   return new Promise((resolve) => {
-    const client = new Client();
     let settled = false;
     let stdout = '';
     let stderr = '';
@@ -104,8 +198,20 @@ function runSshCommand({ host, port, username, password, command, timeoutMs }) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      client.end();
+      client.removeListener('error', onCommandError);
+      releaseSshClient(key, entry);
       resolve(payload);
+    };
+
+    const onCommandError = (error) => {
+      finish({
+        ok: false,
+        code: null,
+        stdout,
+        stderr,
+        error: friendlySshError(error),
+        outputTruncated
+      });
     };
 
     const appendOutput = (current, chunk) => {
@@ -129,58 +235,36 @@ function runSshCommand({ host, port, username, password, command, timeoutMs }) {
       });
     }, timeoutMs);
 
-    client.on('ready', () => {
-      client.exec(command, (error, stream) => {
-        if (error) {
-          finish({
-            ok: false,
-            code: null,
-            stdout,
-            stderr,
-            error: friendlySshError(error),
-            outputTruncated
-          });
-          return;
-        }
+    client.on('error', onCommandError);
+    client.exec(command, (error, stream) => {
+      if (error) {
+        finish({
+          ok: false,
+          code: null,
+          stdout,
+          stderr,
+          error: friendlySshError(error),
+          outputTruncated
+        });
+        return;
+      }
 
-        stream.on('data', (chunk) => {
-          stdout = appendOutput(stdout, chunk);
-        });
-        stream.stderr.on('data', (chunk) => {
-          stderr = appendOutput(stderr, chunk);
-        });
-        stream.on('close', (code) => {
-          finish({
-            ok: code === 0,
-            code,
-            stdout,
-            stderr,
-            error: code === 0 ? '' : `SSH 命令退出码 ${code}`,
-            outputTruncated
-          });
+      stream.on('data', (chunk) => {
+        stdout = appendOutput(stdout, chunk);
+      });
+      stream.stderr.on('data', (chunk) => {
+        stderr = appendOutput(stderr, chunk);
+      });
+      stream.on('close', (code) => {
+        finish({
+          ok: code === 0,
+          code,
+          stdout,
+          stderr,
+          error: code === 0 ? '' : `SSH 命令退出码 ${code}`,
+          outputTruncated
         });
       });
-    });
-
-    client.on('error', (error) => {
-      finish({
-        ok: false,
-        code: null,
-        stdout,
-        stderr,
-        error: friendlySshError(error),
-        outputTruncated
-      });
-    });
-
-    client.connect({
-      host,
-      port,
-      username,
-      password,
-      readyTimeout: 8_000,
-      keepaliveInterval: 5_000,
-      keepaliveCountMax: 2
     });
   });
 }

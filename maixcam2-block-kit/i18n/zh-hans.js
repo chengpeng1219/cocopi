@@ -5364,7 +5364,7 @@ Blockly.Msg.AIGC_select_model = "选择模型";
 // 第三方传感器
 Blockly.Msg.room_water_temperature_text = "获取室温/水温传感器的值";
 
-// MaixCAM2 圖像分類（nn.Classifier）
+// cocopi2 圖像分類（nn.Classifier）
 Blockly.Msg.maixcam2_cls_init_title = "初始化图像分类模型（1000 类）";
 Blockly.Msg.maixcam2_cls_classify_title = "对图像进行分类，图像源为:";
 Blockly.Msg.maixcam2_cls_result_get = "获取图像分类结果的";

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { HARDWARE_PARTS } from '../data/hardwareParts.js';
 import { useI18n } from '../lib/i18n.jsx';
 
@@ -83,7 +82,7 @@ export default function CocoPiReal3DViewer({ onSelectPart, targetCamPos, zoomTri
     }
     renderer.setSize(width, height);
     renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, width < 900 ? 1.5 : 1.75)
+      Math.min(window.devicePixelRatio, width < 900 ? 1.35 : 1.5)
     );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = width >= 700;
@@ -93,11 +92,6 @@ export default function CocoPiReal3DViewer({ onSelectPart, targetCamPos, zoomTri
     renderer.domElement.style.touchAction = 'none';
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
-
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const environmentTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = environmentTexture;
-    scene.environmentIntensity = 0.58;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -867,8 +861,6 @@ export default function CocoPiReal3DViewer({ onSelectPart, targetCamPos, zoomTri
         });
       });
       scene.clear();
-      environmentTexture.dispose();
-      pmremGenerator.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     };

@@ -1,5 +1,5 @@
 /*
- * MaixCAM2（pi2）的 AI 模型積木。
+ * cocopi2（pi2）的 AI 模型積木。
  *
  * 為什麼獨立成一檔：ai.js 有一萬兩千行，而這批 13 組模型積木用的是同一套
  * 三件套（初始化／加載／取結果）。「取結果」那張欄位對應表在 ai.js 裡已經
@@ -2091,7 +2091,7 @@ Blockly.Python['maixcam2_posecls_of'] = function (block) {
 // 之後就一直追那個東西——杯子、書、一隻手都可以，不必先有模型認得它。
 // 官方叫 SOT（單目標追蹤），一次只追一個。
 //
-// MaixCAM2 用的演算法是 MixFormerV2（NanoTrack 是舊機 MaixCAM 的，
+// cocopi2 用的演算法是 MixFormerV2（NanoTrack 是舊機 MaixCAM 的，
 // 這台不支援），要 MaixPy >= 4.12。建構子那兩個數字取自官方 app：
 //   update_interval=200    每 200 幀把目前看到的樣子也學進去，物體轉了角度
 //                          還追得住（初始的樣子會保留，兩份一起用）
@@ -2188,7 +2188,7 @@ Blockly.Blocks['maixcam2_track_draw'] = {
     }
 };
 
-/** 追蹤器的信心門檻，跟官方 app 的 MaixCAM2 分支一致。 */
+/** 追蹤器的信心門檻，跟官方 app 的 cocopi2 分支一致。 */
 var MAIX_TRACK_TH = 0.5;
 
 Blockly.Python['maixcam2_track_init'] = function () {

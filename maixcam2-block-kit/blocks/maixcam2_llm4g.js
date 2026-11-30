@@ -1,5 +1,5 @@
 /*
- * 4G 版 MaixCAM2 才跑得動的大模型積木。
+ * 4G 版 cocopi2 才跑得動的大模型積木。
  *
  * 為什麼另開一個分類、不塞進「LLM 大模型」：那一類整類在 1G 板上跑得動，
  * 這一類整類跑不動。兩塊板子會並存，老師看分類名就知道手上這台能不能用，
@@ -51,7 +51,7 @@ function maix4gGuard() {
     _hw = _maix4gSys.memory_info().get("hw_total", 0)
     if _hw < 3 * 1024 * 1024 * 1024:
         raise RuntimeError(
-            "這塊積木需要 4G 版的 MaixCAM2，這台板子只有 "
+            "這塊積木需要 4G 版的 cocopi2，這台板子只有 "
             + _maix4gSys.bytes_to_human(_hw) + "。\\n"
             "「大模型（需 4G）」分類裡的積木在 1G 板上載不起來，請換一塊板子。")
 `;

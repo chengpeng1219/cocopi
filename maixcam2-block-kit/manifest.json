@@ -1,8 +1,8 @@
 {
-  "name": "MaixCAM2 Block Kit",
+  "name": "cocopi2 Block Kit",
   "version": "1.0.0",
   "maixpyVersion": "4.12.5",
-  "device": "MaixCAM2",
+  "device": "cocopi2",
   "blockFiles": [
     "blocks/ai.js",
     "blocks/esp32.js",
@@ -15,7 +15,8 @@
     "blocks/maixcam2_llm.js",
     "blocks/maixcam2_llm4g.js",
     "blocks/maixcam2_sd4g.js",
-    "blocks/maixcam2_speech.js"
+    "blocks/maixcam2_speech.js",
+    "blocks/maixcam2_power.js"
   ],
   "runtimeFiles": [
     "runtime/head.js",
@@ -42,11 +43,11 @@
     "Python",
     "时间",
     "串口打印",
-    "MaixCAM2 设备",
+    "cocopi2 设备",
     "媒体处理",
-    "MaixCAM2 AI"
+    "cocopi2 AI"
   ],
-  "toolboxBlockTypeCount": 354,
+  "toolboxBlockTypeCount": 358,
   "sampleRoot": "samples/pi2",
   "sampleIndex": "samples/index.json",
   "sampleCount": 52,

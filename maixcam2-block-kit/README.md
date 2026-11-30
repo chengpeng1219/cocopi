@@ -1,19 +1,19 @@
-# MaixCAM2 Block Kit
+# cocopi2 Block Kit
 
-This directory contains the MaixCAM2-only Blockly assets migrated from the
+This directory contains the cocopi2-only Blockly assets migrated from the
 reference CocoBlockly project. It is integrated with the current npm Blockly
 runtime instead of replacing the target runtime with legacy compressed files.
 
 ## Contents
 
-- `blocks/`: MaixCAM2, screen, camera, audio, vision, IMU, LLM and speech block
+- `blocks/`: cocopi2, screen, camera, audio, vision, IMU, LLM and speech block
   definitions and Python generators.
 - `runtime/`: generic legacy dependencies that are not already provided by the
   current Blockly runtime.
 - `i18n/messages.json`: messages used by the migrated blocks in Simplified
   Chinese, Hong Kong Traditional Chinese and English.
-- `toolbox.json`: filtered MaixCAM2 toolbox XML and the final block type list.
-- `samples/pi2/`: all 52 MaixCAM2 XML examples.
+- `toolbox.json`: filtered cocopi2 toolbox XML and the final block type list.
+- `samples/pi2/`: all 52 cocopi2 XML examples.
 - `samples/index.json`: grouped sample index used by the sample dialog.
 - `verification.json`: final migration checks.
 
@@ -25,7 +25,7 @@ The browser-side loader is `src/lib/maixcam2Kit.js`. It:
 - preserves npm Blockly built-in block definitions;
 - adds legacy compatibility for the source project's Python generator,
   fields, messages and mutator-less collection blocks;
-- loads only the filtered MaixCAM2 toolbox;
+- loads only the filtered cocopi2 toolbox;
 - exposes sample loading and Python generation to `BlocklySection.jsx`.
 
 The sample dialog is `src/components/Maixcam2ExamplesModal.jsx`. Selecting a

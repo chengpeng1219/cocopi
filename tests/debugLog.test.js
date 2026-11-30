@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEBUG_LOG_STORAGE_KEY,
   clearDebugLogs,
+  flushDebugLogStorage,
   flushDebugLogs,
   getDebugLogEntries,
   getDebugLogExport,
@@ -34,6 +35,7 @@ test('debug log entries persist with session and version metadata', () => {
   });
   recordDebugLog('连接设备', 'info');
   recordDebugLog('调试细节', 'debug');
+  flushDebugLogStorage();
 
   const entries = getDebugLogEntries();
   assert.equal(entries[0].type, 'session.start');

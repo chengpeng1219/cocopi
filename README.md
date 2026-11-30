@@ -1,6 +1,6 @@
 # CocoPi Portal
 
-CocoPi Portal 是一个单页智能硬件实训控制台，提供 3D 硬件认知、ADB 有线连接、SSH 22 端口局域网连接、真机终端、MaixPy 代码沙盒、AI 代码生成和 MaixCAM2 图形化编程。
+CocoPi Portal 是一个单页智能硬件实训控制台，提供 3D 硬件认知、ADB 有线连接、SSH 22 端口局域网连接、真机终端、MaixPy 代码沙盒、AI 代码生成和 cocopi2 图形化编程。
 
 ## 技术栈
 
@@ -93,9 +93,9 @@ pwd
 
 `cd` 后的当前目录会保留并在提示符中显示。USB 模式直接通过 ADB shell 执行；SSH 模式通过服务端 SSH 执行 `/bin/sh` 命令，用户输入不会作为 Python 代码执行。
 
-## MaixCAM2 图形化编程
+## cocopi2 图形化编程
 
-页面已接入从参考 CocoBlockly 项目迁移的 MaixCAM2 Block Kit，包含 16 个分类、354 个工具箱 block type 和 52 个设备样例。点击积木工具箱上方的“样例”可按屏幕、相机、麦克风、扬声器、传感器、图像处理、视频、AI 视觉、AI 听觉和 LLM 分类加载 XML。
+页面已接入从参考 CocoBlockly 项目迁移的 cocopi2 Block Kit，包含 16 个分类、354 个工具箱 block type 和 52 个设备样例。点击积木工具箱上方的“样例”可按屏幕、相机、麦克风、扬声器、传感器、图像处理、视频、AI 视觉、AI 听觉和 LLM 分类加载 XML。
 
 迁移工具包位于 `maixcam2-block-kit/`，浏览器加载器位于 `src/lib/maixcam2Kit.js`。当前 npm Blockly 运行时不会被旧版压缩文件覆盖。
 
@@ -172,7 +172,7 @@ src/
   components/OverviewSection.jsx   3D 硬件区
   components/ConnectSection.jsx    连接与终端
   components/SandboxSection.jsx    官方示例、AI 助手与代码编辑器
-  components/BlocklySection.jsx    MaixCAM2 图形化积木编辑器
+  components/BlocklySection.jsx    cocopi2 图形化积木编辑器
   components/QrModal.jsx     Wi-Fi 配网二维码弹窗
   components/HardwareViewer.jsx    Three.js 3D 硬件模型
   data/hardwareParts.js      硬件部件说明
@@ -183,7 +183,7 @@ src/
   lib/qr.js                  Wi-Fi 配网二维码
   lib/terminalLog.js         终端输出的噪声过滤、去重与行数上限
   lib/aiClient.js            同源 AI 请求客户端
-  lib/maixBlocks.js         MaixCAM2 积木定义、主题和 Python 生成器
+  lib/maixBlocks.js         cocopi2 积木定义、主题和 Python 生成器
 server/
   index.js                   独立 AI 与 SSH 服务入口
   aiProxy.js                 代理与限流逻辑

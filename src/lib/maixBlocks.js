@@ -20,12 +20,12 @@ const BLOCK_LOCALES = {
     messages: {},
     categories: ['程序', '屏幕与相机', '触摸与延时', '逻辑', '数学', '文本', '变量'],
     colors: ['白色', '红色', '绿色', '蓝色', '黄色'],
-    starterText: 'MaixCAM2 已就绪'
+    starterText: 'cocopi2 已就绪'
   },
   'zh-hant': {
     messages: {
       maix_on_start: {
-        message0: '當 MaixCAM2 啟動時，重複執行',
+        message0: '當 cocopi2 啟動時，重複執行',
         tooltip: '程式主迴圈；裝置收到停止請求時會自動退出。'
       },
       maix_camera_frame: {
@@ -55,12 +55,12 @@ const BLOCK_LOCALES = {
     },
     categories: ['程式', '螢幕與相機', '觸控與延時', '邏輯', '數學', '文字', '變數'],
     colors: ['白色', '紅色', '綠色', '藍色', '黃色'],
-    starterText: 'MaixCAM2 已就緒'
+    starterText: 'cocopi2 已就緒'
   },
   en: {
     messages: {
       maix_on_start: {
-        message0: 'When MaixCAM2 starts, repeat',
+        message0: 'When cocopi2 starts, repeat',
         tooltip: 'Main program loop. The program exits when a stop request is received.'
       },
       maix_camera_frame: {
@@ -98,7 +98,7 @@ const BLOCK_LOCALES = {
       'Variables'
     ],
     colors: ['White', 'Red', 'Green', 'Blue', 'Yellow'],
-    starterText: 'MaixCAM2 is ready'
+    starterText: 'cocopi2 is ready'
   }
 };
 
@@ -129,7 +129,7 @@ const INTERACTION_STYLE = {
 const BASE_BLOCK_DEFINITIONS = [
   {
     type: 'maix_on_start',
-    message0: '当 MaixCAM2 启动时，重复执行',
+    message0: '当 cocopi2 启动时，重复执行',
     message1: '%1',
     args1: [{ type: 'input_statement', name: 'DO' }],
     style: 'maix_start_blocks',
@@ -289,7 +289,7 @@ pythonGenerator.forBlock.maix_display_show = (block, generator) => {
 
 pythonGenerator.forBlock.maix_draw_text = (block, generator) => {
   const image = generator.valueToCode(block, 'IMAGE', Order.NONE) || 'cam.read()';
-  const text = generator.valueToCode(block, 'TEXT', Order.NONE) || "'Hello MaixCAM2'";
+  const text = generator.valueToCode(block, 'TEXT', Order.NONE) || "'Hello cocopi2'";
   const x = generator.valueToCode(block, 'X', Order.NONE) || '20';
   const y = generator.valueToCode(block, 'Y', Order.NONE) || '20';
   const size = generator.valueToCode(block, 'SIZE', Order.NONE) || '1.2';
@@ -388,7 +388,7 @@ const BASE_MAIX_TOOLBOX = {
           type: 'maix_draw_text',
           inputs: {
             IMAGE: { shadow: { type: 'maix_camera_frame' } },
-            TEXT: textShadow('MaixCAM2'),
+            TEXT: textShadow('cocopi2'),
             X: numberShadow(20),
             Y: numberShadow(20),
             SIZE: numberShadow(1.2),
@@ -455,7 +455,7 @@ const BASE_MAIX_TOOLBOX = {
         {
           kind: 'block',
           type: 'text',
-          fields: { TEXT: 'MaixCAM2' }
+          fields: { TEXT: 'cocopi2' }
         },
         { kind: 'block', type: 'text_join' }
       ]

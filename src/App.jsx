@@ -27,6 +27,8 @@ import {
   recordDebugLog,
   startDebugSession
 } from './lib/debugLog.js';
+import { normalizeProductBrand } from './lib/brandText.js';
+import { validatePromptIntent } from './lib/aiPromptIntent.js';
 import {
   parseDeploymentResult,
   parseStopResult,
@@ -34,7 +36,6 @@ import {
   parseNativeShellOutput,
   parseUploadProgramResult
 } from './lib/maixRuntime.js';
-import { HARDWARE_PARTS } from './data/hardwareParts.js';
 import { MAIXPY_PROGRAMS } from './data/maixpyPrograms.js';
 import { generateLocalMaixPyFallback } from './data/maixpy.js';
 import OverviewSection from './components/OverviewSection.jsx';
@@ -74,12 +75,6 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showDeviceDrawer, setShowDeviceDrawer] = useState(false);
 
-  // 3D 模型交互状态
-  const [selectedPart, setSelectedPart] = useState(HARDWARE_PARTS.screen);
-  const [targetCamPos, setTargetCamPos] = useState([2.8, 1.8, 5.2]);
-  const [zoomTrigger, setZoomTrigger] = useState(null);
-  const [resetTrigger, setResetTrigger] = useState(0);
-
   // 连接状态 ('usb-webusb' | 'ssh-real')
   const [connectionTab, setConnectionTab] = useState('usb');
   const [connStatus, setConnStatus] = useState('disconnected');
@@ -107,7 +102,9 @@ export default function App() {
   const [deviceCwd, setDeviceCwd] = useState('/root');
 
   // 编程沙盒与 AI 编程状态
-  const [editableCode, setEditableCode] = useState(MAIXPY_PROGRAMS[0].python);
+  const [editableCode, setEditableCode] = useState(() =>
+    normalizeProductBrand(MAIXPY_PROGRAMS[0].python)
+  );
   const [copiedCode, setCopiedCode] = useState(false);
   const [programState, setProgramState] = useState('idle');
   const [isUploading, setIsUploading] = useState(false);
@@ -121,6 +118,10 @@ export default function App() {
   const [aiPrompt, setAiPrompt] = useState('');
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [lastRunError, setLastRunError] = useState('');
+  const setNormalizedCode = (value) =>
+    setEditableCode(normalizeProductBrand(value));
+  const setNormalizedRunError = (value) =>
+    setLastRunError(normalizeProductBrand(value));
 
   const adbClientRef = useRef(null);
   const sshClientRef = useRef(null);
@@ -195,9 +196,10 @@ export default function App() {
   };
 
   const appendLog = (text, type = 'info') => {
-    const rawLines = String(text ?? '').split(/\r?\n/);
+    const rawLines = normalizeProductBrand(text).split(/\r?\n/);
     const keepDevice = type === 'device';
     const keepShell = type === 'shell';
+    const pendingEntries = [];
 
     for (const rawLine of rawLines) {
       if (rawLine.trim()) {
@@ -218,7 +220,12 @@ export default function App() {
         ? output.map((item) => ({ time: timeStr, type: item.type || 'device', text: item.text }))
         : [{ time: timeStr, type: keepShell ? 'device' : type, text: line }];
 
-      setTerminalLogs((prev) => entries.reduce(appendTerminalEntry, prev));
+      pendingEntries.push(...entries);
+    }
+    if (pendingEntries.length > 0) {
+      setTerminalLogs((prev) =>
+        pendingEntries.reduce(appendTerminalEntry, prev)
+      );
     }
   };
 
@@ -295,7 +302,9 @@ export default function App() {
       setDeviceCwd('/root');
       setDeviceInfo((prev) => ({
         ...prev,
-        portName: `ADB (${info.name || info.serial || 'CocoPi'})`
+        portName: normalizeProductBrand(
+          `ADB (${info.name || info.serial || 'cocopi2'})`
+        )
       }));
       appendLog(
         `[ADB 有线] ya-webadb 已连接: ${info.name || info.serial}${info.banner ? ` | ${info.banner}` : ''}`,
@@ -642,7 +651,7 @@ export default function App() {
             result.output || ''
           ].join('\n')
         ) || result.error || '未知设备错误';
-      setLastRunError(effectiveError);
+      setNormalizedRunError(effectiveError);
       appendLog(
         `[真机运行失败 · ${result.stage || 'unknown'}] ${result.error || '未知错误'}`,
         'error'
@@ -661,7 +670,7 @@ export default function App() {
       return true;
     }
 
-    setLastRunError('');
+    setNormalizedRunError('');
     if (result.python) {
       appendLog(`[真机运行时] ${result.python}`, 'info');
     }
@@ -713,7 +722,7 @@ export default function App() {
       if (!validation.valid) {
         const errorText = validation.errors.join('\n');
         setProgramStateUnlessActive('error');
-        setLastRunError(errorText);
+        setNormalizedRunError(errorText);
         appendLog(`[静态检查失败]\n${errorText}`, 'error');
         return;
       }
@@ -797,10 +806,6 @@ export default function App() {
       const result = await requestMaixPyCode(prompt);
       generatedPython = result.code;
       const validation = result.validation || validateMaixPyCode(generatedPython);
-      appendLog(
-        `[AI 编程助手] 服务端代理生成成功${result.model ? `，模型: ${result.model}` : ''}！`,
-        'success'
-      );
       if (result.templates?.length) {
         appendLog(`[知识库] 参考样例: ${result.templates.join('、')}`, 'info');
       }
@@ -808,16 +813,20 @@ export default function App() {
         appendLog(`[静态检查] ${warning}`, 'debug')
       );
       if (!validation.valid) {
-        const errorText = validation.errors.join('\n');
-        setProgramState('error');
-        setLastRunError(errorText);
-        appendLog(`[AI 代码静态检查失败]\n${errorText}`, 'error');
-        return;
+        throw new Error(`AI 代码静态检查失败：${validation.errors.join('；')}`);
       }
-      setLastRunError('');
+      const intentErrors = validatePromptIntent(prompt, generatedPython);
+      if (intentErrors.length) {
+        throw new Error(`AI 生成结果未实现需求：${intentErrors.join('；')}`);
+      }
+      appendLog(
+        `[AI 编程助手] 服务端代理生成成功${result.model ? `，模型: ${result.model}` : ''}！`,
+        'success'
+      );
+      setNormalizedRunError('');
 
       if (generatedPython) {
-        setEditableCode(generatedPython);
+        setNormalizedCode(generatedPython);
         if (autoRunAfterGen) {
           await executeCodeOnDevice(generatedPython, 'user_latest_code.py');
         }
@@ -825,7 +834,7 @@ export default function App() {
     } catch (err) {
       appendLog(`[AI 接口提示，已使用内置模板生成] ${err.message}`, 'error');
       generatedPython = generateLocalMaixPyFallback(prompt);
-      setEditableCode(generatedPython);
+      setNormalizedCode(generatedPython);
       if (autoRunAfterGen) {
         await executeCodeOnDevice(generatedPython, 'user_latest_code.py');
       }
@@ -863,14 +872,14 @@ export default function App() {
       if (!validation.valid) {
         const errorText = validation.errors.join('\n');
         setProgramStateUnlessActive('error');
-        setLastRunError(errorText);
+        setNormalizedRunError(errorText);
         appendLog(`[AI 修复后静态检查仍失败]\n${errorText}`, 'error');
         return;
       }
 
-      setEditableCode(result.code);
+      setNormalizedCode(result.code);
       setProgramStateUnlessActive('idle');
-      setLastRunError('');
+      setNormalizedRunError('');
       appendLog('[AI 修复] 已生成通过静态检查的新版本。', 'success');
       if (autoRun) {
         await executeCodeOnDevice(result.code, 'user_latest_code.py');
@@ -890,13 +899,6 @@ export default function App() {
   // ==========================================
   // 8. 视图层
   // ==========================================
-  const focusPart = (partId, position) => {
-    const part = HARDWARE_PARTS[partId];
-    if (!part) return;
-    setSelectedPart(part);
-    setTargetCamPos([...(position || part.camPos)]);
-  };
-
   const copyCode = () => {
     navigator.clipboard
       ?.writeText(editableCode)
@@ -933,7 +935,7 @@ export default function App() {
         return;
       }
       if (extension === 'py') {
-        setEditableCode(text);
+        setNormalizedCode(text);
         appendLog(t('import.pySuccess', { filename: file.name }), 'success');
         return;
       }
@@ -959,7 +961,7 @@ export default function App() {
     const validation = validateMaixPyCode(editableCode);
     if (!validation.valid) {
       const errorText = validation.errors.join('\n');
-      setLastRunError(errorText);
+      setNormalizedRunError(errorText);
       appendLog(`${t('upload.invalid')}\n${errorText}`, 'error');
       return;
     }
@@ -1249,14 +1251,6 @@ export default function App() {
         {activeSection === 'overview' && (
           <AppErrorBoundary resetKey={`overview-${language}`}>
             <OverviewSection
-              selectedPart={selectedPart}
-              onSelectPart={setSelectedPart}
-              targetCamPos={targetCamPos}
-              onFocusPart={focusPart}
-              zoomTrigger={zoomTrigger}
-              onZoom={(type) => setZoomTrigger({ type, ts: Date.now() })}
-              onResetView={() => setResetTrigger((n) => n + 1)}
-              resetTrigger={resetTrigger}
               onStart={() => navigateToSection('blocks')}
               onOpenGuide={() => navigateToSection('guide')}
             />
@@ -1292,7 +1286,7 @@ export default function App() {
               <BlocklySection
               id="blocks-panel"
               code={editableCode}
-              onCodeChange={setEditableCode}
+              onCodeChange={setNormalizedCode}
               connStatus={connStatus}
               deviceInfo={deviceInfo}
               isProgramBusy={isProgramBusy}

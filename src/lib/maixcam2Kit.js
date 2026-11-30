@@ -7,6 +7,10 @@ import { pythonGenerator } from 'blockly/python';
 import { MAIX_PYTHON_PREAMBLE } from './maixBlocks.js';
 import { evaluateLegacyLocale } from './legacyLocale.js';
 import { partitionNestedCategoryBlocks } from './maixcam2Groups.js';
+import {
+  getMaixcam2CategoryStyle,
+  COCOPI2_CATEGORY_BLOCK_TYPES
+} from './maixcam2CategoryStyles.js';
 
 import mpythonBlocksSource from '../../maixcam2-block-kit/runtime/blocks_mpython.min.js?raw';
 import mpythonGeneratorSource from '../../maixcam2-block-kit/runtime/python_mpython.min.js?raw';
@@ -29,6 +33,7 @@ import llmSource from '../../maixcam2-block-kit/blocks/maixcam2_llm.js?raw';
 import llm4gSource from '../../maixcam2-block-kit/blocks/maixcam2_llm4g.js?raw';
 import sd4gSource from '../../maixcam2-block-kit/blocks/maixcam2_sd4g.js?raw';
 import speechSource from '../../maixcam2-block-kit/blocks/maixcam2_speech.js?raw';
+import powerSource from '../../maixcam2-block-kit/blocks/maixcam2_power.js?raw';
 import kitMessages from '../../maixcam2-block-kit/i18n/messages.json';
 import zhHansKitMessagesSource from '../../maixcam2-block-kit/i18n/zh-hans.js?raw';
 import zhHantKitMessagesSource from '../../maixcam2-block-kit/i18n/zh-hant.js?raw';
@@ -206,9 +211,10 @@ const TOOLBOX_LABELS = {
     Time: '时间',
     时间: '时间',
     串口打印: '串口打印',
-    'MaixCAM2 设备': '基础硬件',
+    动力: '动力',
+    'cocopi2 设备': '基础硬件',
     媒体处理: '媒体处理',
-    'MaixCAM2 AI': '人工智能'
+    'cocopi2 AI': '人工智能'
   },
   'zh-hant': {
     Logic: '邏輯',
@@ -235,9 +241,10 @@ const TOOLBOX_LABELS = {
     Time: '時間',
     时间: '時間',
     串口打印: '串口列印',
-    'MaixCAM2 设备': '基礎硬體',
+    动力: '動力',
+    'cocopi2 设备': '基礎硬體',
     媒体处理: '媒體處理',
-    'MaixCAM2 AI': '人工智慧'
+    'cocopi2 AI': '人工智慧'
   },
   en: {
     Logic: 'Logic',
@@ -264,9 +271,10 @@ const TOOLBOX_LABELS = {
     Time: 'Time',
     时间: 'Time',
     串口打印: 'Serial print',
-    'MaixCAM2 设备': 'Basic hardware',
+    动力: 'Power',
+    'cocopi2 设备': 'Basic hardware',
     媒体处理: 'Media',
-    'MaixCAM2 AI': 'AI'
+    'cocopi2 AI': 'AI'
   }
 };
 
@@ -291,11 +299,20 @@ const BLOCK_SOURCES = [
   llm4gSource,
   sd4gSource,
   speechSource,
+  powerSource,
   esp32Source
+];
+
+const COCOPI_POWER_BLOCK_TYPES = [
+  'extension_servo_setup_on_ai',
+  'extension_servo_write_on_ai',
+  'ai_motor_setup',
+  'ai_motor_run'
 ];
 
 let initialized = false;
 let initializedLanguage = '';
+const toolboxCache = new Map();
 let legacyBlockly;
 let legacyPythonGenerator;
 
@@ -391,8 +408,8 @@ function installLegacyJsonInitShim() {
         'controls_forEach'
       ].includes(this.type)
     ) {
-      globalThis.__MAIXCAM2_JSON_DEBUG__ ??= [];
-      globalThis.__MAIXCAM2_JSON_DEBUG__.push({
+      globalThis.__cocopi2_JSON_DEBUG__ ??= [];
+      globalThis.__cocopi2_JSON_DEBUG__.push({
         type: this.type,
         message0: normalized.message0,
         args0: normalized.args0,
@@ -407,10 +424,18 @@ function installLegacyJsonInitShim() {
 function createLegacyBlocklyProxy() {
   if (legacyBlockly) return legacyBlockly;
   installLegacyGeneratorShim();
-  const LegacyFieldImage = function LegacyFieldImage() {
-    // Upstream block images use paths from another host. The labels already
-    // describe the block, so omit those decorations instead of showing broken
-    // image placeholders.
+  const LegacyFieldImage = function LegacyFieldImage(
+    source,
+    width,
+    height,
+    alt,
+    flipRtl
+  ) {
+    // Upstream block images use paths from another host. Keep those omitted,
+    // but allow images hosted by this portal to render normally.
+    if (String(source || '').startsWith('/blockly-media/')) {
+      return new Blockly.FieldImage(source, width, height, alt, flipRtl);
+    }
     return new Blockly.FieldLabel('');
   };
   const LegacyFieldColour = function LegacyFieldColour(value) {
@@ -453,19 +478,15 @@ function createLegacyBlocklyProxy() {
       return Reflect.set(target, property, value);
     }
   });
-  legacyBlockly = new Proxy(Blockly, {
-    get(target, property) {
-      if (property === 'Python') return legacyPythonGenerator;
-      if (property === 'Msg') return legacyMessages;
-      if (property === 'Blocks') return legacyBlocks;
-      if (property === 'FieldImage') return LegacyFieldImage;
-      if (property === 'FieldColour' || property === 'FieldColor') {
-        return LegacyFieldColour;
-      }
-      if (property === 'FieldTextArea') return Blockly.FieldTextInput;
-      if (property === 'Mutator') return LegacyMutator;
-      return Reflect.get(target, property);
-    }
+  legacyBlockly = Object.assign(Object.create(null), Blockly, {
+    Python: legacyPythonGenerator,
+    Msg: legacyMessages,
+    Blocks: legacyBlocks,
+    FieldImage: LegacyFieldImage,
+    FieldColour: LegacyFieldColour,
+    FieldColor: LegacyFieldColour,
+    FieldTextArea: Blockly.FieldTextInput,
+    Mutator: LegacyMutator
   });
   return legacyBlockly;
 }
@@ -1000,6 +1021,46 @@ function localizeToolbox(root, language) {
   });
 }
 
+function addPowerBlocksToToolbox(root) {
+  const document = root.ownerDocument;
+  const hardwareCategory = Array.from(root.children).find(
+    (node) =>
+      node.nodeName.toLowerCase() === 'category' &&
+      node.getAttribute('id') === 'catAI'
+  );
+  if (!hardwareCategory) return;
+
+  const existingTypes = new Set(
+    Array.from(hardwareCategory.children)
+      .filter((node) => node.nodeName.toLowerCase() === 'block')
+      .map((node) => node.getAttribute('type'))
+  );
+  for (const type of COCOPI_POWER_BLOCK_TYPES) {
+    if (existingTypes.has(type)) continue;
+    const block = document.createElement('block');
+    block.setAttribute('type', type);
+    const defaultInput =
+      type === 'extension_servo_write_on_ai'
+        ? { name: 'degree', value: '90' }
+        : type === 'ai_motor_run'
+          ? { name: 'speed', value: '150' }
+          : null;
+    if (defaultInput) {
+      const value = document.createElement('value');
+      value.setAttribute('name', defaultInput.name);
+      const shadow = document.createElement('shadow');
+      shadow.setAttribute('type', 'math_number');
+      const field = document.createElement('field');
+      field.setAttribute('name', 'NUM');
+      field.textContent = defaultInput.value;
+      shadow.appendChild(field);
+      value.appendChild(shadow);
+      block.appendChild(value);
+    }
+    hardwareCategory.appendChild(block);
+  }
+}
+
 function addNestedToolboxCategories(root, language) {
   const document = root.ownerDocument;
   const categories = Array.from(root.children).filter(
@@ -1037,8 +1098,78 @@ function addNestedToolboxCategories(root, language) {
   }
 }
 
+function applyToolboxCategoryStyles(root) {
+  root.querySelectorAll('category').forEach((category) => {
+    const style = getMaixcam2CategoryStyle(category.getAttribute('id'));
+    category.setAttribute('colour', style.colour);
+  });
+}
+
+function getMaixcam2BlockColourMap(language) {
+  const colours = {};
+  for (const category of toolboxConfig.categories) {
+    const categoryId = category.id || category.name;
+    const categoryStyle = getMaixcam2CategoryStyle(categoryId);
+    const blockTypes = category.blocks || [];
+    const groups = partitionNestedCategoryBlocks(
+      categoryId,
+      blockTypes,
+      language
+    );
+
+    if (groups.length > 0) {
+      for (const group of groups) {
+        for (const type of group.blocks) {
+          colours[type] = group.colour;
+        }
+      }
+    } else {
+      for (const type of blockTypes) {
+        colours[type] = categoryStyle.colour;
+      }
+    }
+
+    for (const type of COCOPI2_CATEGORY_BLOCK_TYPES[categoryId] || []) {
+      colours[type] = categoryStyle.colour;
+    }
+  }
+  return colours;
+}
+
+function applyCategoryBlockColours(language) {
+  const colourMap = getMaixcam2BlockColourMap(language);
+  for (const [type, colour] of Object.entries(colourMap)) {
+    const definition = Blockly.Blocks[type];
+    if (!definition) continue;
+
+    if (typeof definition === 'function') {
+      if (definition.__cocopiCategoryColour === colour) continue;
+      const originalInit = definition;
+      const wrapped = function initWithCategoryColour() {
+        originalInit.call(this);
+        this.setColour?.(colour);
+      };
+      wrapped.__cocopiCategoryColour = colour;
+      Blockly.Blocks[type] = wrapped;
+      continue;
+    }
+
+    if (definition.__cocopiCategoryColour === colour) continue;
+    const originalInit = definition.init;
+    if (typeof originalInit !== 'function') continue;
+    definition.init = function initWithCategoryColour() {
+      originalInit.call(this);
+      this.setColour?.(colour);
+    };
+    definition.__cocopiCategoryColour = colour;
+  }
+}
+
 export function initializeMaixcam2Kit(language = 'zh-hans') {
   const normalized = normalizeKitLanguage(language);
+  if (initialized && initializedLanguage === normalized) {
+    return normalized;
+  }
   Blockly.setLocale(LOCALES[normalized]);
   evaluateLegacyLocale(KIT_LOCALE_SOURCES[normalized], Blockly);
   for (const [key, value] of Object.entries(kitMessages[normalized] || {})) {
@@ -1088,7 +1219,7 @@ export function initializeMaixcam2Kit(language = 'zh-hans') {
   }
   initializedLanguage = normalized;
   if (import.meta.env.DEV) {
-    globalThis.__MAIXCAM2_KIT_DEBUG__ = {
+    globalThis.__cocopi2_KIT_DEBUG__ = {
       logicNegateInit: String(Blockly.Blocks.logic_negate?.init || ''),
       logicNegateMessage: Blockly.Msg.LOGIC_NEGATE_TITLE,
       repeatMessage: Blockly.Msg.CONTROLS_REPEAT_TITLE,
@@ -1104,33 +1235,59 @@ export function initializeMaixcam2Kit(language = 'zh-hans') {
 
 export function getMaixcam2Toolbox(language = 'zh-hans') {
   const normalized = initializeMaixcam2Kit(language);
+  const cached = toolboxCache.get(normalized);
+  if (cached) return cached.cloneNode(true);
   const root = Blockly.utils.xml.textToDom(toolboxConfig.toolboxXml);
   localizeToolbox(root, normalized);
+  addPowerBlocksToToolbox(root);
   addNestedToolboxCategories(root, normalized);
+  applyToolboxCategoryStyles(root);
+  applyCategoryBlockColours(normalized);
+  toolboxCache.set(normalized, root.cloneNode(true));
   return root;
 }
 
 export function getMaixcam2CategoryList(language = 'zh-hans') {
-  const toolbox = getMaixcam2Toolbox(language);
-  const categories = Array.from(toolbox.children)
-    .filter((node) => node.nodeName.toLowerCase() === 'category')
-    .map((category, index) => ({
-      index,
-      id: category.getAttribute('id') || '',
-      name: category.getAttribute('name') || '',
-      colour: category.getAttribute('colour') || '',
-      parentId: category.getAttribute('cocopi-parent') || '',
-      blockCount: Array.from(category.children).filter(
-        (node) => node.nodeName.toLowerCase() === 'block'
-      ).length
-    }));
-  return categories
-    .filter((category) => !category.parentId)
-    .map((category, symbolIndex) => ({
-      ...category,
-      symbolIndex,
-      children: categories.filter((child) => child.parentId === category.id)
-    }));
+  const normalized = normalizeKitLanguage(language);
+  const labels = TOOLBOX_LABELS[normalized] || TOOLBOX_LABELS['zh-hans'];
+  let categoryIndex = 0;
+  const categories = [];
+  for (const category of toolboxConfig.categories) {
+    if (String(category.name || '').trim().toLowerCase() === 'python') {
+      continue;
+    }
+    const style = getMaixcam2CategoryStyle(category.id || category.name);
+    const parent = {
+      index: categoryIndex,
+      id: category.id || category.name,
+      name: labels[category.name] || category.name,
+      colour: style.colour,
+      icon: style.icon,
+      parentId: '',
+      blockCount: category.blocks?.length || 0,
+      children: []
+    };
+    categoryIndex += 1;
+    for (const group of partitionNestedCategoryBlocks(
+      category.id,
+      category.blocks || [],
+      normalized
+    )) {
+      const childStyle = getMaixcam2CategoryStyle(group.id);
+      parent.children.push({
+        index: categoryIndex,
+        id: group.id,
+        name: group.name,
+        colour: childStyle.colour,
+        icon: childStyle.icon,
+        parentId: category.id,
+        blockCount: group.blocks.length
+      });
+      categoryIndex += 1;
+    }
+    categories.push(parent);
+  }
+  return categories;
 }
 
 export function getMaixcam2SampleGroups() {
@@ -1150,7 +1307,7 @@ export function scanMaixcam2ToolboxDefinitions() {
     missingGenerators
   };
   if (typeof window !== 'undefined') {
-    window.__MAIXCAM2_KIT_SCAN__ = result;
+    window.__cocopi2_KIT_SCAN__ = result;
   }
   return result;
 }

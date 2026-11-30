@@ -1,3 +1,5 @@
+import { getMaixcam2CategoryStyle } from './maixcam2CategoryStyles.js';
+
 const GROUP_DEFINITIONS = [
   {
     parentId: 'catAI',
@@ -10,6 +12,18 @@ const GROUP_DEFINITIONS = [
           'zh-hans': '基础',
           'zh-hant': '基礎',
           en: 'Basic'
+        }
+      },
+      {
+        id: 'catHwPower',
+        colour: '#b45309',
+        patterns: [
+          /^(extension_servo_setup_on_ai|extension_servo_write_on_ai|ai_motor_setup|ai_motor_run)$/
+        ],
+        labels: {
+          'zh-hans': '动力',
+          'zh-hant': '動力',
+          en: 'Power'
         }
       },
       {
@@ -169,7 +183,7 @@ export function getNestedCategoryDefinitions(parentId, language) {
   return group.children.map((child) => ({
     id: child.id,
     name: labelFor(child.labels, normalized),
-    colour: child.colour,
+    colour: getMaixcam2CategoryStyle(child.id).colour,
     patterns: child.patterns
   }));
 }
@@ -193,7 +207,7 @@ export function partitionNestedCategoryBlocks(parentId, blockTypes, language) {
     groups.push({
       id: `${parentId}Other`,
       name: OTHER_LABELS[language] || OTHER_LABELS['zh-hans'],
-      colour: '#6b7280',
+      colour: getMaixcam2CategoryStyle(`${parentId}Other`).colour,
       patterns: [],
       blocks: blockTypes.filter((type) => remaining.has(type))
     });

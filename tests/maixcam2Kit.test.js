@@ -46,14 +46,14 @@ test('MaixCAM2 toolbox contains only allowed categories and block types', () => 
     'Python',
     '时间',
     '串口打印',
-    'MaixCAM2 设备',
+    'cocopi2 设备',
     '媒体处理',
-    'MaixCAM2 AI'
+    'cocopi2 AI'
   ];
   const actualCategories = toolbox.categories.map((item) => item.name);
   assert.deepEqual(actualCategories, expectedCategories);
-  assert.equal(new Set(toolbox.blockTypes).size, 354);
-  assert.equal(manifest.toolboxBlockTypeCount, 354);
+  assert.equal(new Set(toolbox.blockTypes).size, 358);
+  assert.equal(manifest.toolboxBlockTypeCount, 358);
   assert.doesNotMatch(
     actualCategories.join(' '),
     /物联网|IoT|AIGC|扩展板|micro:bit|讯飞云/i
@@ -132,4 +132,19 @@ test('complete locale sources define the migrated Chinese block labels', () => {
   assert.equal(messages.ARD_TIME_DELAY, '等待');
   assert.equal(messages.maixcam2_touch_down, '触摸刚按下？');
   assert.equal(messages.maixcam2_pose_detect, '检测人体关键点，图像源为:');
+});
+
+test('power blocks generate the real CocoPi servo and DC motor APIs', () => {
+  const source = fs.readFileSync(
+    path.join(kitRoot, 'blocks/maixcam2_power.js'),
+    'utf8'
+  );
+  assert.match(source, /address=0x40/);
+  assert.match(source, /extServo\(_ext_pca,/);
+  assert.match(source, /\.position\(/);
+  assert.match(source, /address=0x41/);
+  assert.match(source, /extDcMotor\(_ext_pca_m12,/);
+  assert.match(source, /\.speedControl\(/);
+  assert.doesNotMatch(source, /from servo import Servo/);
+  assert.doesNotMatch(source, /_cocopi_run_motor/);
 });

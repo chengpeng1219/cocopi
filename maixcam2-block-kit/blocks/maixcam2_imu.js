@@ -1,5 +1,5 @@
 /*
- * MaixCAM2（pi2）板載 IMU：傾斜、角速度、航向角。
+ * cocopi2（pi2）板載 IMU：傾斜、角速度、航向角。
  *
  * 合約：tools/e2e/contracts/imu-contract.md（動程式碼之前寫成，Q1～Q16 跟使用者逐題定案）。
  * 測試：tools/e2e/test_imu_helper.py（Mac，假 maix）、tools/e2e/probe-imu.py（板上實測數字）。

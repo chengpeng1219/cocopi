@@ -209,7 +209,7 @@ export default function Maixcam2ExamplesModal({
         </div>
 
         <footer className="flex items-center justify-between border-t border-line px-5 py-3 text-[11px] text-ink-dim">
-          <span>MaixPy 4.12.5 · MaixCAM2</span>
+          <span>MaixPy 4.12.5 · cocopi2</span>
           <span>{t('samples.localLibrary')}</span>
         </footer>
       </section>

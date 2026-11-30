@@ -1,31 +1,59 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Blockly from 'blockly';
 import {
+  Activity,
+  ArrowLeftRight,
   ArrowUpRight,
+  AudioLines,
+  BookMarked,
+  Bot,
+  Brain,
+  Brackets,
+  Calculator,
   Camera,
   Check,
   ChevronDown,
   ChevronUp,
+  Clock3,
   Code2,
+  Combine,
   Copy,
+  Cpu,
   Download,
+  Eye,
   FolderOpen,
+  Gauge,
+  Image,
+  Images,
+  Layers,
+  List,
   Loader2,
   Lock,
   Maximize2,
+  Mic2,
   Minimize2,
+  Monitor,
   Pencil,
   Play,
+  RadioTower,
   Redo2,
+  Repeat2,
   RotateCcw,
   Search,
   Send,
   ShieldCheck,
   Sparkles,
+  SquareFunction,
   Terminal,
+  ToggleLeft,
   Trash2,
+  Type,
   Undo2,
-  Usb
+  Usb,
+  Variable,
+  Video,
+  Volume2,
+  Waypoints
 } from 'lucide-react';
 import {
   applyMaixBlockLocale,
@@ -38,7 +66,6 @@ import {
   getMaixcam2CategoryList,
   getMaixcam2SampleGroups,
   getMaixcam2Toolbox,
-  initializeMaixcam2Kit,
   loadMaixcam2Sample,
   scanMaixcam2ToolboxDefinitions
 } from '../lib/maixcam2Kit.js';
@@ -61,7 +88,38 @@ import {
 
 const DEFAULT_CONSOLE_HEIGHT = 190;
 const TRASH_FLYOUT_WIDTH = 300;
-const CATEGORY_SYMBOLS = ['◇', '▦', '↯', '⑂', '＋', 'T', '◎'];
+const CATEGORY_ICONS = {
+  waypoints: Waypoints,
+  repeat: Repeat2,
+  calculator: Calculator,
+  variable: Variable,
+  text: Type,
+  list: List,
+  dictionary: BookMarked,
+  brackets: Brackets,
+  set: Combine,
+  function: SquareFunction,
+  clock: Clock3,
+  terminal: Terminal,
+  hardware: Cpu,
+  media: Images,
+  ai: Bot,
+  toggle: ToggleLeft,
+  power: Gauge,
+  inputOutput: ArrowLeftRight,
+  sensor: Activity,
+  display: Monitor,
+  camera: Camera,
+  microphone: Mic2,
+  speaker: Volume2,
+  image: Image,
+  video: Video,
+  vision: Eye,
+  brain: Brain,
+  cellular: RadioTower,
+  audio: AudioLines,
+  layers: Layers
+};
 
 function resetWorkspaceView(workspace) {
   if (!workspace) return;
@@ -209,14 +267,15 @@ export default function BlocklySection({
     if (!containerRef.current) return;
 
     applyMaixBlockLocale(language);
-    initializeMaixcam2Kit(language);
     const toolbox = getMaixcam2Toolbox(language);
-    const definitionScan = scanMaixcam2ToolboxDefinitions();
-    if (
-      definitionScan.missingBlocks.length ||
-      definitionScan.missingGenerators.length
-    ) {
-      console.error('[MaixCAM2 Block Kit] missing definitions', definitionScan);
+    if (import.meta.env.DEV) {
+      const definitionScan = scanMaixcam2ToolboxDefinitions();
+      if (
+        definitionScan.missingBlocks.length ||
+        definitionScan.missingGenerators.length
+      ) {
+        console.error('[cocopi2 Block Kit] missing definitions', definitionScan);
+      }
     }
     containerRef.current.innerHTML = '';
     const compactViewport = containerRef.current.clientWidth < 640;
@@ -731,6 +790,7 @@ export default function BlocklySection({
                 hasChildren &&
                 (expandedCategoryId === category.id ||
                   Boolean(categoryQuery.trim()));
+              const CategoryIcon = CATEGORY_ICONS[category.icon] || Layers;
               return (
                 <div key={category.id || category.name}>
                   <button
@@ -755,7 +815,11 @@ export default function BlocklySection({
                         backgroundColor: `${category.colour || '#2563eb'}14`
                       }}
                     >
-                      {CATEGORY_SYMBOLS[category.symbolIndex] || '◇'}
+                      <CategoryIcon
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5"
+                        strokeWidth={2}
+                      />
                     </span>
                     <span className="truncate">{category.name}</span>
                     <span
@@ -776,28 +840,45 @@ export default function BlocklySection({
                           : 'grid-rows-[0fr] opacity-0'
                       )}
                     >
-                      <div className="min-h-0 space-y-0.5 py-1 pl-3">
+                      <div className={cx('min-h-0 space-y-0.5 pl-3', expanded && 'py-1')}>
                         {(expanded ? category.visibleChildren : []).map(
-                          (child) => (
-                            <button
-                              key={child.id}
-                              type="button"
-                              onClick={() => handleCategoryClick(child.index)}
-                              title={child.name}
-                              className={cx(
-                                'flex min-h-8 w-full items-center gap-2 rounded-r-[6px] border-l-[3px] px-3 text-left text-[12px] font-medium transition-colors',
-                                activeCategory === child.index && mode === 'blocks'
-                                  ? 'bg-accent-soft text-accent'
-                                  : 'text-ink-soft hover:bg-surface-sunken hover:text-ink'
-                              )}
-                              style={{ borderLeftColor: child.colour || '#2563eb' }}
-                            >
-                              <span className="truncate">{child.name}</span>
-                              <span className="ml-auto font-mono text-[10px] text-ink-dim">
-                                {child.blockCount}
-                              </span>
-                            </button>
-                          )
+                          (child) => {
+                            const ChildIcon =
+                              CATEGORY_ICONS[child.icon] || Layers;
+                            return (
+                              <button
+                                key={child.id}
+                                type="button"
+                                onClick={() => handleCategoryClick(child.index)}
+                                title={child.name}
+                                className={cx(
+                                  'flex min-h-8 w-full items-center gap-2 rounded-r-[6px] border-l-[3px] px-3 text-left text-[12px] font-medium transition-colors',
+                                  activeCategory === child.index && mode === 'blocks'
+                                    ? 'bg-accent-soft text-accent'
+                                    : 'text-ink-soft hover:bg-surface-sunken hover:text-ink'
+                                )}
+                                style={{ borderLeftColor: child.colour || '#2563eb' }}
+                              >
+                                <span
+                                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px]"
+                                  style={{
+                                    color: child.colour || '#2563eb',
+                                    backgroundColor: `${child.colour || '#2563eb'}14`
+                                  }}
+                                >
+                                  <ChildIcon
+                                    aria-hidden="true"
+                                    className="h-3 w-3"
+                                    strokeWidth={2}
+                                  />
+                                </span>
+                                <span className="min-w-0 truncate">{child.name}</span>
+                                <span className="ml-auto font-mono text-[10px] text-ink-dim">
+                                  {child.blockCount}
+                                </span>
+                              </button>
+                            );
+                          }
                         )}
                       </div>
                     </div>
@@ -1205,7 +1286,7 @@ export default function BlocklySection({
             </div>
             <div className="rounded-[var(--radius-control)] border border-line bg-surface-sunken px-3 py-2.5">
               <p className="truncate text-[13px] font-semibold text-ink">
-                {connected ? deviceInfo?.portName || 'MaixCAM2' : 'MaixCAM2'}
+                {connected ? deviceInfo?.portName || 'cocopi2' : 'cocopi2'}
               </p>
               <p className="mt-0.5 text-[11px] text-ink-dim">
                 {connected

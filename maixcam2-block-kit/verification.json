@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-11-19",
+  "generatedAt": "2026-11-28",
   "toolboxCategoryCount": 16,
-  "toolboxBlockTypeCount": 354,
+  "toolboxBlockTypeCount": 358,
   "topLevelCategoryBlockCounts": {
-    "MaixCAM2 设备": 48,
+    "cocopi2 设备": 52,
     "媒体处理": 28,
-    "MaixCAM2 AI": 148
+    "cocopi2 AI": 148
   },
   "quickStartSectionPresent": false,
   "languageSwitchVerified": ["zh-hans", "zh-hant", "en"],

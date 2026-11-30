@@ -42,10 +42,10 @@ test('Blockly toolbox and starter text support English and Hong Kong Chinese', (
   assert.equal(traditional.contents[0].name, '程式');
   assert.match(
     JSON.stringify(createStarterWorkspaceState('en')),
-    /MaixCAM2 is ready/
+    /cocopi2 is ready/
   );
   assert.match(
     JSON.stringify(createStarterWorkspaceState('zh-hant')),
-    /MaixCAM2 已就緒/
+    /cocopi2 已就緒/
   );
 });

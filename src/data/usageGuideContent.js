@@ -2,8 +2,10 @@ export const USAGE_GUIDE_CONTENT = {
   'zh-hans': {
     eyebrow: 'CocoPi2 使用说明',
     title: '从开箱到运行，快速掌握 CocoPi2',
+    heroHeadline1: 'CocoPi2 使用指南',
+    heroHeadline2: '从开箱到快速上手',
     summary:
-      'CocoPi2 是面向人工智能、机器视觉、语音交互和硬件控制学习的 MaixCAM2 实训设备。你可以直接在网页中完成设备连接、积木编程、AI 编程、程序运行和日志排查。',
+      'CocoPi2 是面向人工智能、机器视觉、语音交互和硬件控制学习的智能硬件终端。你可以直接在网页中完成设备连接、积木编程、AI 编程、程序运行和日志排查。',
     heroPills: ['AI 视觉', '触摸屏交互', '图形化编程', 'USB / Wi-Fi'],
     back: '返回硬件仿真',
     start: '进入创作台',
@@ -39,8 +41,8 @@ export const USAGE_GUIDE_CONTENT = {
     },
     hardware: {
       title: '认识 CocoPi2 的硬件',
-      body: '点击机身模型或下方部件卡片，可查看每一个接口和硬件区域的实际用途。',
-      hint: '左侧电源开关控制主机供电；右侧深槽中的 Type-C 用于 ADB 有线连接。',
+      body: '结合上方产品效果图和下方部件说明，快速了解整机外观、接口位置与主要功能。',
+      hint: '电源开关控制主机供电；Type-C 用于 ADB 有线连接。',
       partNote: '当前选中部件'
     },
     quickStart: {
@@ -60,7 +62,7 @@ export const USAGE_GUIDE_CONTENT = {
         },
         {
           title: '选择程序或样例',
-          text: '可以加载 MaixCAM2 样例、拖拽积木，或者用 AI 编程按自然语言生成程序。'
+          text: '可以加载 cocopi2 样例、拖拽积木，或者用 AI 编程按自然语言生成程序。'
         },
         {
           title: '运行和停止',
@@ -178,8 +180,10 @@ export const USAGE_GUIDE_CONTENT = {
   'zh-hant': {
     eyebrow: 'CocoPi2 使用說明',
     title: '從開箱到執行，快速掌握 CocoPi2',
+    heroHeadline1: 'CocoPi2 使用指南',
+    heroHeadline2: '從開箱到快速上手',
     summary:
-      'CocoPi2 是面向人工智慧、機器視覺、語音互動與硬體控制學習的 MaixCAM2 實訓裝置。你可以在網頁中完成裝置連線、積木程式設計、AI 程式設計、程式執行與日誌排查。',
+      'CocoPi2 是面向人工智慧、機器視覺、語音互動與硬件控制學習的智能硬件終端。你可以在網頁中完成裝置連線、積木程式設計、AI 程式設計、程式執行與日誌排查。',
     heroPills: ['AI 視覺', '觸控螢幕互動', '圖形化程式設計', 'USB / Wi-Fi'],
     back: '返回硬體模擬',
     start: '進入創作台',
@@ -203,8 +207,8 @@ export const USAGE_GUIDE_CONTENT = {
     },
     hardware: {
       title: '認識 CocoPi2 的硬體',
-      body: '點擊機身模型或下方部件卡片，可查看每個介面與硬體區域的實際用途。',
-      hint: '左側電源開關控制主機供電；右側深槽中的 Type-C 用於 ADB 有線連線。',
+      body: '結合上方產品效果圖與下方部件說明，快速了解整機外觀、介面位置與主要功能。',
+      hint: '電源開關控制主機供電；Type-C 用於 ADB 有線連線。',
       partNote: '目前選取部件'
     },
     quickStart: {
@@ -213,7 +217,7 @@ export const USAGE_GUIDE_CONTENT = {
         { title: '確認供電', text: '檢查電池介面或供電狀態，打開機身左側白色電源開關，等待桌面啟動。' },
         { title: '連接電腦', text: '使用支援資料傳輸的 Type-C 線連接右側下沉式介面。僅充電線無法進行 ADB 通訊。' },
         { title: '開啟網頁並連接裝置', text: '進入創作台並打開裝置面板。優先選擇有線 ADB，也可以使用區域網路 SSH 22。' },
-        { title: '選擇程式或範例', text: '可載入 MaixCAM2 範例、拖曳積木，或使用 AI 以自然語言產生程式。' },
+        { title: '選擇程式或範例', text: '可載入 cocopi2 範例、拖曳積木，或使用 AI 以自然語言產生程式。' },
         { title: '執行與停止', text: '執行前會釋放桌面與相機資源。停止後會結束程式並恢復 CocoPi 桌面。' }
       ]
     },
@@ -261,8 +265,10 @@ export const USAGE_GUIDE_CONTENT = {
   en: {
     eyebrow: 'CocoPi2 User Guide',
     title: 'From unboxing to your first program',
+    heroHeadline1: 'CocoPi2 user guide',
+    heroHeadline2: 'from unboxing to first run',
     summary:
-      'CocoPi2 is a MaixCAM2 learning device for AI, computer vision, voice interaction and hardware control. Use this portal to connect the device, build block programs, generate code with AI, run programs and inspect logs.',
+      'CocoPi2 is an intelligent hardware terminal for learning AI, computer vision, voice interaction and hardware control. Use this portal to connect the device, build block programs, generate code with AI, run programs and inspect logs.',
     heroPills: ['AI vision', 'Touch display', 'Block coding', 'USB / Wi-Fi'],
     back: 'Back to hardware',
     start: 'Open studio',
@@ -286,8 +292,8 @@ export const USAGE_GUIDE_CONTENT = {
     },
     hardware: {
       title: 'Get to know the hardware',
-      body: 'Click the model or a part card to inspect the purpose of each interface and hardware area.',
-      hint: 'The left switch controls main power. The recessed USB-C port on the right is used for wired ADB.',
+      body: 'Use the product images above and the component notes below to explore the enclosure, ports and main functions.',
+      hint: 'The power switch controls main power. The recessed USB-C port is used for wired ADB.',
       partNote: 'Selected part'
     },
     quickStart: {
@@ -296,7 +302,7 @@ export const USAGE_GUIDE_CONTENT = {
         { title: 'Check power', text: 'Check the battery connection, turn on the white power switch on the left and wait for the desktop.' },
         { title: 'Connect to a computer', text: 'Use a data-capable USB-C cable in the recessed right-side port. Charge-only cables cannot carry ADB.' },
         { title: 'Connect from the site', text: 'Open the studio and device panel. Prefer wired ADB, or use LAN SSH port 22 when configured.' },
-        { title: 'Choose a sample or blocks', text: 'Load a MaixCAM2 sample, drag blocks or use AI coding to generate a program from text.' },
+        { title: 'Choose a sample or blocks', text: 'Load a cocopi2 sample, drag blocks or use AI coding to generate a program from text.' },
         { title: 'Run and stop', text: 'Running releases the desktop and camera resources. Stopping ends the program and restores the desktop.' }
       ]
     },

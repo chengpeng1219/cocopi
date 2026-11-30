@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.0.22 - 2026-11-26
+
+### 全站品牌统一为 cocopi2
+
+- 修改文件：`src/lib/brandText.js`、`src/lib/aiClient.js`、`src/lib/debugLog.js`、`src/App.jsx`、`src/lib/i18n.jsx`、`src/lib/maixBlocks.js`、`src/data/usageGuideContent.js`、`src/lib/maixcam2Kit.js`、积木 locale、样例与工具箱配置
+- 用户可见的 `MaixCAM2`、`MaixCam2`、`MaixCAM 2` 文本统一替换为 `cocopi2`。
+- 覆盖首页、使用说明、设备面板、样例弹窗、积木名称、启动积木、提示语和错误信息。
+- AI 返回、设备日志、导入代码和运行错误在显示前统一做品牌归一化。
+- 不修改小写 `maixcam2_*` 代码标识、文件路径或设备 API。
+- 验证：源码级品牌扫描、动态品牌归一化测试、浏览器逐页检查、`npm test`、`npm run build`。
+- 回退方式：恢复 `v1.0.22-*` 之前的版本快照。
+
+## v1.0.21 - 2026-11-26
+
+### 性能优化与生产构建稳定性修复
+
+- 修改文件：`src/lib/legacyLocale.js`、`src/lib/maixcam2Kit.js`、`src/components/BlocklySection.jsx`、`src/lib/debugLog.js`、`src/App.jsx`、`src/components/DeferredHardwareViewer.jsx`、`src/components/HardwareViewer.jsx`、`src/components/OverviewSection.jsx`、`src/components/UsageGuidePage.jsx`、`server/deviceSsh.js`、`nginx.conf`、`nginx.https.conf.example`
+- 修复生产构建中 Blockly 模块 Proxy 不变量导致的创作台加载失败。
+- MaixCAM2 初始化增加同语言幂等缓存，工具箱 DOM 按语言缓存；分类侧栏改为轻量元数据生成。
+- 首次首屏先显示 CocoPi2 静态海报，浏览器空闲后再加载 Three.js 三维模型。
+- 移除重型 PMREM 环境贴图生成并降低高 DPI 渲染倍率。
+- 终端日志改为批量 React 更新，本地日志持久化改为 300ms 防抖。
+- SSH 代理增加 30 秒短连接池，避免连续命令重复握手。
+- 带 hash 的静态资源改为一年 immutable 缓存，并完善 gzip 参数。
+- 验证：生产构建、生产预览、桌面/移动端浏览器检查、`npm test`。
+- 回退方式：恢复 `v1.0.21-*` 之前的版本快照。
+
 ## v1.0.20 - 2026-11-26
 
 ### 调整 CocoPi2 使用说明页面配色

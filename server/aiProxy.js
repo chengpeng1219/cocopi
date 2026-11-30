@@ -4,6 +4,7 @@ import {
   validateMaixPyCode,
   summarizeDeviceOutput
 } from '../src/lib/maixpyValidator.js';
+import { validatePromptIntent } from '../src/lib/aiPromptIntent.js';
 import { buildKnowledgeContext } from './knowledge/index.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -279,8 +280,9 @@ export async function handleAiRequest(req, res, { env = process.env } = {}) {
 
     let code = extractPythonCode(result.content);
     let validation = validateMaixPyCode(code);
+    let intentErrors = validatePromptIntent(prompt, code);
 
-    if (!validation.valid) {
+    if (!validation.valid || intentErrors.length) {
       result = await requestCompletion(
         [
           { role: 'system', content: systemContent },
@@ -289,8 +291,9 @@ export async function handleAiRequest(req, res, { env = process.env } = {}) {
           {
             role: 'user',
             content: [
-              '静态检查发现以下问题：',
+              '代码检查发现以下问题：',
               ...validation.errors.map((item) => `- ${item}`),
+              ...intentErrors.map((item) => `- ${item}`),
               '请修复全部问题，并返回完整可运行 Python 代码。'
             ].join('\n')
           }
@@ -299,6 +302,16 @@ export async function handleAiRequest(req, res, { env = process.env } = {}) {
       );
       code = extractPythonCode(result.content);
       validation = validateMaixPyCode(code);
+      intentErrors = validatePromptIntent(prompt, code);
+    }
+
+    if (!validation.valid || intentErrors.length) {
+      sendJson(res, 422, {
+        error: 'AI 生成结果未满足指令要求，请重试',
+        validation,
+        intentErrors
+      });
+      return;
     }
 
     sendJson(res, 200, {

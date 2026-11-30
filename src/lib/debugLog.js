@@ -1,3 +1,5 @@
+import { normalizeProductBrand } from './brandText.js';
+
 export const DEBUG_LOG_STORAGE_KEY = 'cocopi.debug-log.v1';
 export const DEBUG_LOG_SCHEMA_VERSION = 1;
 
@@ -9,6 +11,7 @@ let activeSession = null;
 let pendingEntries = [];
 let flushTimer = null;
 let flushPromise = null;
+let persistTimer = null;
 let flushListenersInstalled = false;
 
 function getStorage() {
@@ -46,6 +49,21 @@ function saveEntries() {
   }
 }
 
+function scheduleStoragePersist() {
+  if (persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    saveEntries();
+  }, 300);
+  persistTimer.unref?.();
+}
+
+export function flushDebugLogStorage() {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = null;
+  saveEntries();
+}
+
 function createSessionId() {
   try {
     return globalThis.crypto?.randomUUID?.() || `session-${Date.now()}`;
@@ -60,14 +78,14 @@ function appendEntry(type, message, metadata = {}) {
     timestamp: new Date().toISOString(),
     sessionId: activeSession?.id || null,
     type: String(type || 'info'),
-    message: String(message ?? '').slice(0, MAX_MESSAGE_LENGTH),
+    message: normalizeProductBrand(message).slice(0, MAX_MESSAGE_LENGTH),
     ...metadata
   };
   list.push(entry);
   if (list.length > MAX_ENTRIES) {
     list.splice(0, list.length - MAX_ENTRIES);
   }
-  saveEntries();
+  scheduleStoragePersist();
   pendingEntries.push(entry);
   if (pendingEntries.length > MAX_ENTRIES) {
     pendingEntries.splice(0, pendingEntries.length - MAX_ENTRIES);
@@ -94,6 +112,7 @@ function installFlushListeners() {
   if (flushListenersInstalled || typeof window === 'undefined') return;
   flushListenersInstalled = true;
   window.addEventListener('pagehide', () => {
+    flushDebugLogStorage();
     void flushDebugLogs({ keepalive: true });
   });
   document.addEventListener('visibilitychange', () => {
@@ -190,6 +209,8 @@ export function clearDebugLogs() {
   activeSession = null;
   pendingEntries = [];
   if (flushTimer) clearTimeout(flushTimer);
+  if (persistTimer) clearTimeout(persistTimer);
   flushTimer = null;
+  persistTimer = null;
   saveEntries();
 }

@@ -1,6 +1,5 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   Blocks,
   Camera,
@@ -17,17 +16,22 @@ import {
   ShieldCheck,
   Sparkles,
   Terminal,
-  Usb,
-  Wifi
+  Usb
 } from 'lucide-react';
 import { HARDWARE_PARTS } from '../data/hardwareParts.js';
 import { localizeHardwarePart } from '../data/hardwarePartsI18n.js';
 import { USAGE_GUIDE_CONTENT } from '../data/usageGuideContent.js';
 import { useI18n } from '../lib/i18n.jsx';
-
-const CocoPiReal3DViewer = lazy(() => import('./HardwareViewer.jsx'));
+import HardwareViewCarousel from './HardwareViewCarousel.jsx';
 
 const CAPABILITY_ICONS = [Camera, Gamepad2, Mic2, Cpu];
+const HERO_SPECS = [
+  'overview.specDisplay',
+  'overview.specCamera',
+  'overview.specAi',
+  'overview.specConnection',
+  'overview.specExpansion'
+];
 const PART_IDS = [
   'screen',
   'camera_back',
@@ -36,22 +40,11 @@ const PART_IDS = [
   'top_sleep_ports',
   'bottom_ports'
 ];
-const PART_VIEW_POSITIONS = {
-  screen: [0, 0, 6.2],
-  camera_back: [0, 0, -6.2],
-  power_switch_left: [-6, 0, 0],
-  right_io: [6, 0, 0],
-  top_sleep_ports: [0, 5.8, 0.01],
-  bottom_ports: [0, -5.8, 0.01]
-};
-
 const WEBSITE_ICONS = [Usb, Blocks, Sparkles, Terminal, Play, CircleHelp];
 
 export default function UsageGuidePage({ onBack, onOpenStudio }) {
-  const { language } = useI18n();
+  const { language, t } = useI18n();
   const content = USAGE_GUIDE_CONTENT[language] || USAGE_GUIDE_CONTENT['zh-hans'];
-  const [selectedPart, setSelectedPart] = useState(HARDWARE_PARTS.screen);
-  const [targetCamPos, setTargetCamPos] = useState([2.8, 1.8, 5.2]);
   const introRef = useRef(null);
   const hardwareRef = useRef(null);
   const quickStartRef = useRef(null);
@@ -65,13 +58,6 @@ export default function UsageGuidePage({ onBack, onOpenStudio }) {
     faq: faqRef
   };
 
-  const focusPart = (id) => {
-    const part = HARDWARE_PARTS[id];
-    if (!part) return;
-    setSelectedPart(part);
-    setTargetCamPos(PART_VIEW_POSITIONS[id] || part.camPos);
-  };
-
   const scrollTo = (key) => {
     navRefs[key]?.current?.scrollIntoView({
       behavior: 'smooth',
@@ -81,92 +67,51 @@ export default function UsageGuidePage({ onBack, onOpenStudio }) {
 
   return (
     <div className="min-h-full bg-paper pb-10 text-ink">
-      <section className="overflow-hidden rounded-[8px] border border-accent-line bg-[#edf6fb] text-ink">
-        <div className="grid min-h-[520px] grid-cols-1 lg:grid-cols-12">
-          <div className="flex flex-col justify-center px-6 py-10 sm:px-10 lg:col-span-5 lg:px-12">
-            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-accent-line bg-surface px-3 py-1 text-[12px] font-semibold text-accent">
-              <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+      <section className="overflow-hidden rounded-[var(--radius-box)] border border-[#dbe7fb] bg-[linear-gradient(135deg,#eef5ff_0%,#ffffff_20%,#ffffff_74%,#f7fbff_100%)] text-ink">
+        <div className="grid min-h-[calc(100dvh-84px)] grid-cols-1 lg:grid-cols-12 lg:items-stretch">
+          <div className="flex flex-col justify-center px-5 py-10 sm:px-9 lg:col-span-5 lg:px-10 lg:py-12 xl:px-12">
+            <div className="inline-flex w-fit items-center rounded-full border border-[#cfe0fb] bg-white/75 px-4 py-2 text-[12px] font-medium text-[#2563eb] shadow-[0_1px_2px_rgba(37,99,235,0.04)] backdrop-blur-sm">
               {content.eyebrow}
             </div>
-            <h1 className="mt-5 max-w-xl text-[30px] font-bold leading-[1.18] sm:text-[38px]">
-              {content.title}
+            <h1 className="mt-6 max-w-[680px] text-[34px] font-extrabold leading-[1.1] tracking-tight text-[#101828] sm:text-[42px] lg:text-[42px] xl:text-[48px] 2xl:text-[54px]">
+              <span className="block">{content.heroHeadline1}</span>
+              <span className="block">{content.heroHeadline2}</span>
             </h1>
-            <p className="mt-4 max-w-xl text-[14px] leading-7 text-ink-soft">
+            <p className="mt-6 max-w-[620px] text-[14px] leading-7 text-[#4b5563] sm:text-[16px] sm:leading-8">
               {content.summary}
             </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {content.heroPills.map((pill, index) => {
-                const Icon = [Camera, Monitor, Blocks, Wifi][index] || CheckCircle2;
-                return (
-                  <span
-                    key={pill}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/80 px-3 py-1.5 text-[12px] text-ink-soft"
-                  >
-                    <Icon aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
-                    {pill}
-                  </span>
-                );
-              })}
+            <div className="mt-6 flex max-w-[720px] flex-wrap gap-2.5">
+              {HERO_SPECS.map((key) => (
+                <span
+                  key={key}
+                  className="inline-flex min-h-9 items-center rounded-full border border-[#d8e3f2] bg-white/75 px-4 text-[12px] text-[#43516b] shadow-[0_1px_2px_rgba(31,54,91,0.03)] sm:text-[13px]"
+                >
+                  {t(key)}
+                </span>
+              ))}
             </div>
-            <div className="mt-7 flex flex-wrap gap-2.5">
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={onOpenStudio}
-                className="inline-flex min-h-10 items-center gap-2 rounded-[8px] bg-accent px-5 text-[14px] font-semibold text-white shadow-[0_8px_18px_rgba(37,99,235,0.18)] hover:bg-accent-strong"
+                className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#2563eb] px-7 text-[14px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.24)] transition-colors hover:bg-[#1d4ed8] sm:text-[15px]"
               >
-                <Play aria-hidden="true" className="h-4 w-4 fill-current" />
                 {content.start}
               </button>
               <button
                 type="button"
                 onClick={onBack}
-                className="inline-flex min-h-10 items-center gap-2 rounded-[8px] border border-line bg-surface px-4 text-[13px] font-semibold text-ink-soft hover:bg-surface-sunken hover:text-ink"
+                className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d8e3f2] bg-white/80 px-6 text-[14px] font-semibold text-[#27364b] transition-colors hover:border-[#bcd2f5] hover:bg-white hover:text-[#2563eb] sm:text-[15px]"
               >
-                <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                 {content.back}
               </button>
             </div>
           </div>
-          <div className="relative min-h-[360px] p-4 sm:p-6 lg:col-span-7 lg:min-h-[520px] lg:p-8">
-            <Suspense
-              fallback={
-                <div className="flex h-full min-h-[320px] items-center justify-center rounded-[8px] bg-[#eef5ff] text-[13px] font-semibold text-[#51657d]">
-                  Loading CocoPi2 model...
-                </div>
-              }
-            >
-              <CocoPiReal3DViewer
-                onSelectPart={setSelectedPart}
-                targetCamPos={targetCamPos}
-                zoomTrigger={null}
-                resetTrigger={0}
-              />
-            </Suspense>
-            <div className="absolute bottom-7 left-7 right-7 rounded-[8px] border border-white/90 bg-white/95 p-3.5 shadow-[0_10px_28px_rgba(43,74,112,0.12)] backdrop-blur-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
-                {content.hardware.partNote}
-              </p>
-              <p className="mt-1 text-[14px] font-semibold text-ink">
-                {localizeHardwarePart(selectedPart, language).name}
-              </p>
-              <p className="mt-1 text-[12px] leading-5 text-ink-soft">
-                {localizeHardwarePart(selectedPart, language).desc}
-              </p>
+          <div className="flex min-h-[420px] flex-col px-3 pb-5 sm:px-6 lg:col-span-7 lg:min-h-0 lg:px-5 lg:py-8 xl:px-8">
+            <div className="min-h-[380px] flex-1">
+              <HardwareViewCarousel variant="hero" />
             </div>
           </div>
-        </div>
-        <div className="grid grid-cols-2 border-t border-accent-line bg-white/60 sm:grid-cols-4">
-          {[
-            ['2.4"', 'IPS 640×480'],
-            ['AI', 'Vision / Audio / LLM'],
-            ['354', 'Blockly types'],
-            ['USB / Wi-Fi', 'ADB / SSH 22']
-          ].map(([value, label]) => (
-            <div key={label} className="border-r border-line px-5 py-4 last:border-r-0">
-              <p className="text-[20px] font-bold text-ink">{value}</p>
-              <p className="mt-0.5 text-[11px] text-ink-dim">{label}</p>
-            </div>
-          ))}
         </div>
       </section>
 
@@ -190,7 +135,7 @@ export default function UsageGuidePage({ onBack, onOpenStudio }) {
           <div className="grid gap-6 lg:grid-cols-[0.85fr_1.15fr] lg:items-start">
             <div>
               <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-accent">
-                CocoPi2 / MaixCAM2
+                CocoPi2 / cocopi2
               </p>
               <h2 className="mt-2 max-w-xl text-[26px] font-bold leading-tight text-ink">
                 {content.intro.title}
@@ -238,28 +183,15 @@ export default function UsageGuidePage({ onBack, onOpenStudio }) {
           <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {PART_IDS.map((id) => {
               const part = localizeHardwarePart(HARDWARE_PARTS[id], language);
-              const active = selectedPart.id === id;
               return (
-                <button
+                <article
                   key={id}
-                  type="button"
-                  onClick={() => focusPart(id)}
-                  className={`group min-h-[150px] rounded-[8px] border p-4 text-left transition-colors ${
-                    active
-                      ? 'border-accent bg-accent-soft'
-                      : 'border-line bg-paper hover:border-accent-line hover:bg-accent-soft/40'
-                  }`}
+                  className="min-h-[150px] rounded-[8px] border border-line bg-paper p-4 text-left"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-accent">{part.badge}</span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="h-4 w-4 text-ink-dim transition-transform group-hover:translate-x-0.5"
-                    />
-                  </div>
+                  <span className="text-[11px] font-semibold text-accent">{part.badge}</span>
                   <h3 className="mt-2 text-[14px] font-semibold leading-5 text-ink">{part.name}</h3>
                   <p className="mt-2 text-[12px] leading-5 text-ink-soft">{part.desc}</p>
-                </button>
+                </article>
               );
             })}
           </div>
@@ -395,7 +327,7 @@ export default function UsageGuidePage({ onBack, onOpenStudio }) {
       </section>
 
       <div className="mx-auto flex max-w-[1260px] flex-col items-center justify-between gap-3 border-t border-line px-4 py-6 sm:flex-row">
-        <p className="text-[12px] text-ink-dim">CocoPi2 / MaixCAM2</p>
+        <p className="text-[12px] text-ink-dim">CocoPi2 / cocopi2</p>
         <button
           type="button"
           onClick={onOpenStudio}
