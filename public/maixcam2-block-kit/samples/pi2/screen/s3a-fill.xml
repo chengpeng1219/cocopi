@@ -1,1 +1,150 @@
-<xml xmlns="http://www.w3.org/1999/xhtml" type="IoT"><block type="ai_lcd_screeninit" x="40" y="40"><field name="isScreen">False</field><next><block type="ai_lcd_createnonecarvas"><field name="varitem">canvas</field><value name="wh"><block type="lcd_set_width_height"><value name="WIDTH"><shadow type="math_number"><field name="NUM">640</field></shadow></value><value name="HEIGHT"><shadow type="math_number"><field name="NUM">480</field></shadow></value></block></value><next><block type="controls_repeat_forever"><statement name="DO"><block type="ai_lcd_linecarvas"><field name="varitem">canvas</field><value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#ffffff</field></block></value><value name="POSA"><block type="lcd_set_position"><value name="POSX"><shadow type="math_number"><field name="NUM">40</field></shadow></value><value name="POSY"><shadow type="math_number"><field name="NUM">40</field></shadow></value></block></value><value name="POSB"><block type="lcd_set_position"><value name="POSX"><shadow type="math_number"><field name="NUM">600</field></shadow></value><value name="POSY"><shadow type="math_number"><field name="NUM">40</field></shadow></value></block></value><value name="Scale"><shadow type="math_number"><field name="NUM">5</field></shadow></value><next><block type="ai_lcd_fill_screen_with_rgb"><field name="varitem">canvas</field><value name="rgb_value"><block type="lcd_set_color"><field name="COLOR">#0080ff</field></block></value><next><block type="ai_lcd_linecarvas"><field name="varitem">canvas</field><value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#ffffff</field></block></value><value name="POSA"><block type="lcd_set_position"><value name="POSX"><shadow type="math_number"><field name="NUM">40</field></shadow></value><value name="POSY"><shadow type="math_number"><field name="NUM">440</field></shadow></value></block></value><value name="POSB"><block type="lcd_set_position"><value name="POSX"><shadow type="math_number"><field name="NUM">600</field></shadow></value><value name="POSY"><shadow type="math_number"><field name="NUM">440</field></shadow></value></block></value><value name="Scale"><shadow type="math_number"><field name="NUM">5</field></shadow></value><next><block type="ai_lcd_showcarvas_set_display"><field name="varitem">canvas</field></block></next></block></next></block></next></block></statement></block></next></block></next></block></xml>
+<xml xmlns="http://www.w3.org/1999/xhtml" type="IoT">
+  <block type="ai_lcd_screeninit" x="40" y="40">
+    <field name="isScreen">False</field>
+    <next>
+      <block type="ai_lcd_createnonecarvas">
+        <field name="varitem">canvas</field>
+        <value name="wh">
+          <block type="lcd_set_width_height">
+            <value name="WIDTH"><shadow type="math_number"><field name="NUM">640</field></shadow></value>
+            <value name="HEIGHT"><shadow type="math_number"><field name="NUM">480</field></shadow></value>
+          </block>
+        </value>
+        <next>
+          <block type="controls_repeat_forever">
+            <statement name="DO">
+              <block type="ai_lcd_fill_screen_with_rgb">
+                <field name="varitem">canvas</field>
+                <value name="rgb_value"><block type="lcd_set_color"><field name="COLOR">#101828</field></block></value>
+                <next>
+                  <block type="ai_lcd_draw_rectangle">
+                    <field name="varitem">canvas</field>
+                    <field name="rect_type">rect</field>
+                    <value name="POSA">
+                      <block type="lcd_set_position">
+                        <value name="POSX"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                        <value name="POSY"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                      </block>
+                    </value>
+                    <value name="POSB">
+                      <block type="lcd_set_width_height">
+                        <value name="WIDTH"><shadow type="math_number"><field name="NUM">640</field></shadow></value>
+                        <value name="HEIGHT"><shadow type="math_number"><field name="NUM">72</field></shadow></value>
+                      </block>
+                    </value>
+                    <value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#2563eb</field></block></value>
+                    <next>
+                      <block type="ai_lcd_textcarvas">
+                        <field name="varitem">canvas</field>
+                        <value name="POSA">
+                          <block type="lcd_set_position">
+                            <value name="POSX"><shadow type="math_number"><field name="NUM">28</field></shadow></value>
+                            <value name="POSY"><shadow type="math_number"><field name="NUM">18</field></shadow></value>
+                          </block>
+                        </value>
+                        <value name="CONTENT"><block type="text"><field name="TEXT">COLOR &amp; SHAPES</field></block></value>
+                        <value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#ffffff</field></block></value>
+                        <value name="Scale"><shadow type="math_number"><field name="NUM">2.2</field></shadow></value>
+                        <next>
+                          <block type="ai_lcd_textcarvas">
+                            <field name="varitem">canvas</field>
+                            <value name="POSA">
+                              <block type="lcd_set_position">
+                                <value name="POSX"><shadow type="math_number"><field name="NUM">28</field></shadow></value>
+                                <value name="POSY"><shadow type="math_number"><field name="NUM">120</field></shadow></value>
+                              </block>
+                            </value>
+                            <value name="CONTENT"><block type="text"><field name="TEXT">背景、图形与文字组合</field></block></value>
+                            <value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#7dd3fc</field></block></value>
+                            <value name="Scale"><shadow type="math_number"><field name="NUM">1.6</field></shadow></value>
+                            <next>
+                              <block type="ai_lcd_linecarvas">
+                                <field name="varitem">canvas</field>
+                                <value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#38bdf8</field></block></value>
+                                <value name="POSA">
+                                  <block type="lcd_set_position">
+                                    <value name="POSX"><shadow type="math_number"><field name="NUM">32</field></shadow></value>
+                                    <value name="POSY"><shadow type="math_number"><field name="NUM">220</field></shadow></value>
+                                  </block>
+                                </value>
+                                <value name="POSB">
+                                  <block type="lcd_set_position">
+                                    <value name="POSX"><shadow type="math_number"><field name="NUM">608</field></shadow></value>
+                                    <value name="POSY"><shadow type="math_number"><field name="NUM">220</field></shadow></value>
+                                  </block>
+                                </value>
+                                <value name="Scale"><shadow type="math_number"><field name="NUM">3</field></shadow></value>
+                                <next>
+                                  <block type="ai_lcd_draw_rectangle">
+                                    <field name="varitem">canvas</field>
+                                    <field name="rect_type">rect</field>
+                                    <value name="POSA">
+                                      <block type="lcd_set_position">
+                                        <value name="POSX"><shadow type="math_number"><field name="NUM">32</field></shadow></value>
+                                        <value name="POSY"><shadow type="math_number"><field name="NUM">270</field></shadow></value>
+                                      </block>
+                                    </value>
+                                    <value name="POSB">
+                                      <block type="lcd_set_width_height">
+                                        <value name="WIDTH"><shadow type="math_number"><field name="NUM">190</field></shadow></value>
+                                        <value name="HEIGHT"><shadow type="math_number"><field name="NUM">110</field></shadow></value>
+                                      </block>
+                                    </value>
+                                    <value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#f59e0b</field></block></value>
+                                    <next>
+                                      <block type="ai_lcd_drawcirclecarvas">
+                                        <field name="varitem">canvas</field>
+                                        <field name="rect_type">fillrect</field>
+                                        <value name="POSA">
+                                          <block type="lcd_set_position">
+                                            <value name="POSX"><shadow type="math_number"><field name="NUM">430</field></shadow></value>
+                                            <value name="POSY"><shadow type="math_number"><field name="NUM">325</field></shadow></value>
+                                          </block>
+                                        </value>
+                                        <value name="Scale"><shadow type="math_number"><field name="NUM">62</field></shadow></value>
+                                        <value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#22c55e</field></block></value>
+                                        <value name="Scale_0"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
+                                        <next>
+                                          <block type="ai_lcd_textcarvas">
+                                            <field name="varitem">canvas</field>
+                                            <value name="POSA">
+                                              <block type="lcd_set_position">
+                                                <value name="POSX"><shadow type="math_number"><field name="NUM">32</field></shadow></value>
+                                                <value name="POSY"><shadow type="math_number"><field name="NUM">420</field></shadow></value>
+                                              </block>
+                                            </value>
+                                            <value name="CONTENT"><block type="text"><field name="TEXT">canvas / rectangle / circle / line</field></block></value>
+                                            <value name="COLOR"><block type="lcd_set_color"><field name="COLOR">#cbd5e1</field></block></value>
+                                            <value name="Scale"><shadow type="math_number"><field name="NUM">1.2</field></shadow></value>
+                                            <next>
+                                              <block type="ai_lcd_showcarvas_set_display">
+                                                <field name="varitem">canvas</field>
+                                                <next>
+                                                  <block type="time_delay">
+                                                    <value name="DELAY_TIME_MILI"><block type="math_number"><field name="NUM">100</field></block></value>
+                                                  </block>
+                                                </next>
+                                              </block>
+                                            </next>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

@@ -522,15 +522,60 @@ export const MAIX_THEME = {
   startHats: true
 };
 
-export const MAIX_PYTHON_PREAMBLE = `from maix import app, camera, display, image, touchscreen
-import time
+export function collectMaixCodeCapabilities(workspace) {
+  const blockTypes = new Set(
+    workspace?.getAllBlocks?.(false).map((block) => block.type) || []
+  );
+  const hasDrawBlock =
+    blockTypes.has('maix_draw_text') || blockTypes.has('maix_draw_rect');
 
-cam = camera.Camera()
-disp = display.Display()
-touch = touchscreen.TouchScreen()
+  return {
+    app: blockTypes.has('maix_on_start'),
+    camera:
+      blockTypes.has('maix_camera_frame') ||
+      blockTypes.has('maix_display_show') ||
+      hasDrawBlock,
+    display: blockTypes.has('maix_display_show'),
+    image: hasDrawBlock,
+    touchscreen: blockTypes.has('maix_touch_pressed'),
+    time:
+      blockTypes.has('maix_on_start') || blockTypes.has('maix_delay'),
+    drawText: blockTypes.has('maix_draw_text'),
+    drawRect: blockTypes.has('maix_draw_rect')
+  };
+}
 
+export function buildMaixPythonPreamble(capabilities = {}) {
+  const maixImports = [
+    ['app', capabilities.app],
+    ['camera', capabilities.camera],
+    ['display', capabilities.display],
+    ['image', capabilities.image],
+    ['touchscreen', capabilities.touchscreen]
+  ]
+    .filter(([, required]) => required)
+    .map(([name]) => name);
+  const sections = [];
 
-def maix_draw_text(source, text, x, y, size, color):
+  if (maixImports.length) {
+    sections.push(`from maix import ${maixImports.join(', ')}`);
+  }
+  if (capabilities.time) {
+    sections.push('import time');
+  }
+
+  const initializers = [];
+  if (capabilities.camera) initializers.push('cam = camera.Camera()');
+  if (capabilities.display) initializers.push('disp = display.Display()');
+  if (capabilities.touchscreen) {
+    initializers.push('touch = touchscreen.TouchScreen()');
+  }
+  if (initializers.length) {
+    sections.push(initializers.join('\n'));
+  }
+
+  if (capabilities.drawText) {
+    sections.push(`def maix_draw_text(source, text, x, y, size, color):
     source.draw_string(
         int(x),
         int(y),
@@ -539,10 +584,10 @@ def maix_draw_text(source, text, x, y, size, color):
         color=image.Color.from_rgb(*color),
         thickness=1,
     )
-    return source
-
-
-def maix_draw_rect(source, x, y, width, height, color):
+    return source`);
+  }
+  if (capabilities.drawRect) {
+    sections.push(`def maix_draw_rect(source, x, y, width, height, color):
     source.draw_rect(
         int(x),
         int(y),
@@ -551,8 +596,64 @@ def maix_draw_rect(source, x, y, width, height, color):
         color=image.Color.from_rgb(*color),
         thickness=2,
     )
-    return source
-`;
+    return source`);
+  }
+
+  return sections.length ? `${sections.join('\n\n')}\n` : '';
+}
+
+export function normalizePythonImports(code) {
+  const lines = String(code || '').split(/\r?\n/);
+  const groupedImports = new Map();
+  const emittedImportLines = new Set();
+  const output = [];
+
+  for (const line of lines) {
+    const fromMatch = line.match(
+      /^from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+([A-Za-z_]\w*(?:\s+as\s+[A-Za-z_]\w*)?(?:\s*,\s*[A-Za-z_]\w*(?:\s+as\s+[A-Za-z_]\w*)?)*)$/
+    );
+    if (fromMatch) {
+      const [, moduleName, importedNames] = fromMatch;
+      let group = groupedImports.get(moduleName);
+      if (!group) {
+        group = { outputIndex: output.length, names: [] };
+        groupedImports.set(moduleName, group);
+        output.push('');
+      }
+      for (const name of importedNames.split(',')) {
+        const normalizedName = name.trim();
+        if (!group.names.includes(normalizedName)) {
+          group.names.push(normalizedName);
+        }
+      }
+      continue;
+    }
+
+    if (/^(?:import\s+[^#]+)$/.test(line)) {
+      if (emittedImportLines.has(line)) continue;
+      emittedImportLines.add(line);
+    }
+    output.push(line);
+  }
+
+  for (const [moduleName, group] of groupedImports) {
+    output[group.outputIndex] =
+      `from ${moduleName} import ${group.names.join(', ')}`;
+  }
+
+  return output.join('\n');
+}
+
+export const MAIX_PYTHON_PREAMBLE = buildMaixPythonPreamble({
+  app: true,
+  camera: true,
+  display: true,
+  image: true,
+  touchscreen: true,
+  time: true,
+  drawText: true,
+  drawRect: true
+});
 
 export function createStarterWorkspaceState(language = 'zh-hans') {
   const normalized = normalizeLanguage(language);
@@ -605,8 +706,12 @@ export function generateMaixPython(workspace) {
   if (!topBlocks.some((block) => block.type === 'maix_on_start')) {
     return '';
   }
-  const generated = pythonGenerator.workspaceToCode(workspace).trim();
+  const generated = normalizePythonImports(
+    pythonGenerator.workspaceToCode(workspace)
+  ).trim();
   if (!generated) return '';
-  const body = generated;
-  return `${MAIX_PYTHON_PREAMBLE.trim()}\n\n${body}\n`;
+  const preamble = buildMaixPythonPreamble(
+    collectMaixCodeCapabilities(workspace)
+  ).trim();
+  return `${preamble ? `${preamble}\n\n` : ''}${generated}\n`;
 }

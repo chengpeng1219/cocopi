@@ -1,0 +1,5 @@
+{
+  "relay_url": "wss://cocopi.your-school.edu.cn/api/device/relay",
+  "heartbeat_seconds": 20,
+  "max_concurrent_commands": 4
+}

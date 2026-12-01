@@ -42,8 +42,18 @@ DISP_H = disp.height()
     //
     // 用 DISP_W/DISP_H 而不是寫死 640/480：換一塊面板不同的板子也自動對。
     // 豎屏把長寬對調，跟原本的 240x320 是同一個意思。
-    Blockly.Python.addVariable("CAM_W", `CAM_W = ${isScreen === 'True' ? 'DISP_H' : 'DISP_W'}`, true)
-    Blockly.Python.addVariable("CAM_H", `CAM_H = ${isScreen === 'True' ? 'DISP_W' : 'DISP_H'}`, true)
+    // These assignments depend on DISP_W/DISP_H. Definitions are emitted in
+    // insertion order, so move them after display setup even when the camera
+    // initialization block was generated first.
+    Blockly.Python.moveVariableToEnd("CAM_W", `CAM_W = ${isScreen === 'True' ? 'DISP_H' : 'DISP_W'}`)
+    Blockly.Python.moveVariableToEnd("CAM_H", `CAM_H = ${isScreen === 'True' ? 'DISP_W' : 'DISP_H'}`)
+    if (Blockly.Python.definitions_?.cocopi_variable_cam) {
+        // Keep camera construction after the updated CAM_W/CAM_H values.
+        Blockly.Python.moveVariableToEnd(
+            "cam",
+            Blockly.Python.definitions_.cocopi_variable_cam
+        )
+    }
     return '';
 }
 

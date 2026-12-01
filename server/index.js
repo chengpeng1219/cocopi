@@ -3,6 +3,10 @@ import { loadLocalEnv } from './loadEnv.js';
 import { handleAiRequest } from './aiProxy.js';
 import { handleDeviceSshRequest } from './deviceSsh.js';
 import { handleDebugLogRequest } from './debugLog.js';
+import {
+  attachDeviceRelay,
+  handleDeviceRelayRequest
+} from './deviceRelay.js';
 
 loadLocalEnv();
 
@@ -34,6 +38,18 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (String(req.url || '').startsWith('/api/device/relay/')) {
+    handleDeviceRelayRequest(req, res).catch((error) => {
+      console.error('[device-relay] unhandled error', error);
+      if (!res.headersSent) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      }
+      res.end(JSON.stringify({ error: 'Internal Server Error' }));
+    });
+    return;
+  }
+
   handleAiRequest(req, res).catch((error) => {
     console.error('[ai-proxy] unhandled error', error);
     if (!res.headersSent) {
@@ -43,6 +59,8 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ error: 'Internal Server Error' }));
   });
 });
+
+attachDeviceRelay(server);
 
 server.listen(port, host, () => {
   console.log(`[cocopi-server] listening on http://${host}:${port}`);

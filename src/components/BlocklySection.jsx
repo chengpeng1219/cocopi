@@ -12,6 +12,8 @@ import {
   Calculator,
   Camera,
   Check,
+  CircleAlert,
+  CircleCheck,
   ChevronDown,
   ChevronUp,
   Clock3,
@@ -21,6 +23,7 @@ import {
   Cpu,
   Download,
   Eye,
+  FileUp,
   FolderOpen,
   Gauge,
   Image,
@@ -88,6 +91,7 @@ import {
 
 const DEFAULT_CONSOLE_HEIGHT = 190;
 const TRASH_FLYOUT_WIDTH = 300;
+const MAX_DROP_XML_BYTES = 4 * 1024 * 1024;
 const CATEGORY_ICONS = {
   waypoints: Waypoints,
   repeat: Repeat2,
@@ -201,6 +205,8 @@ export default function BlocklySection({
   const copiedTimerRef = useRef(null);
   const refreshTimerRef = useRef(null);
   const persistTimerRef = useRef(null);
+  const dropNoticeTimerRef = useRef(null);
+  const dragDepthRef = useRef(0);
   const onCodeChangeRef = useRef(onCodeChange);
 
   const [mode, setMode] = useState('blocks');
@@ -215,6 +221,8 @@ export default function BlocklySection({
   const [codePanelCollapsed, setCodePanelCollapsed] = useState(false);
   const [workspaceSaveError, setWorkspaceSaveError] = useState('');
   const [showExamples, setShowExamples] = useState(false);
+  const [xmlDragActive, setXmlDragActive] = useState(false);
+  const [xmlDropNotice, setXmlDropNotice] = useState(null);
 
   const connected = connStatus === 'connected';
   const filteredCategories = useMemo(() => {
@@ -247,6 +255,93 @@ export default function BlocklySection({
   useEffect(() => {
     onCodeChangeRef.current = onCodeChange;
   }, [onCodeChange]);
+
+  useEffect(() => {
+    return () => {
+      if (dropNoticeTimerRef.current) {
+        clearTimeout(dropNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showXmlDropNotice = (tone, text) => {
+    if (dropNoticeTimerRef.current) {
+      clearTimeout(dropNoticeTimerRef.current);
+    }
+    setXmlDropNotice({ tone, text });
+    dropNoticeTimerRef.current = setTimeout(() => {
+      dropNoticeTimerRef.current = null;
+      setXmlDropNotice(null);
+    }, 1800);
+  };
+
+  const isFileDrag = (event) =>
+    Array.from(event.dataTransfer?.types || []).includes('Files');
+
+  const handleXmlDragEnter = (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current += 1;
+    setXmlDragActive(true);
+  };
+
+  const handleXmlDragOver = (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleXmlDragLeave = (event) => {
+    if (!isFileDrag(event) && dragDepthRef.current === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setXmlDragActive(false);
+  };
+
+  const handleXmlDrop = async (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = 0;
+    setXmlDragActive(false);
+
+    const file = event.dataTransfer.files?.[0];
+    if (!file) return;
+
+    try {
+      if (!/\.xml$/i.test(file.name)) {
+        throw new Error(t('blockly.dropXmlOnly'));
+      }
+      if (file.size > MAX_DROP_XML_BYTES) {
+        throw new Error(t('import.tooLarge'));
+      }
+      const text = await file.text();
+      const blockCount = workspaceApiRef?.current?.importXml(text) || 0;
+      if (!blockCount) {
+        throw new Error(t('blockly.dropXmlEmpty'));
+      }
+      setMode('blocks');
+      setActiveCategory(-1);
+      showXmlDropNotice(
+        'success',
+        t('import.xmlSuccess', {
+          filename: file.name,
+          count: blockCount
+        })
+      );
+    } catch (error) {
+      showXmlDropNotice(
+        'error',
+        t('import.failed', {
+          filename: file.name,
+          error: error.message || String(error)
+        })
+      );
+    }
+  };
 
   const emitWorkspaceCode = (workspace) => {
     const nextCode = generateMaixcam2Python(workspace);
@@ -993,8 +1088,63 @@ export default function BlocklySection({
             </div>
           </div>
 
-          <div className="blockly-canvas-wrap">
+          {xmlDropNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              title={xmlDropNotice.text}
+              className={cx(
+                'flex min-h-10 shrink-0 items-center justify-center gap-2 border-b px-4 py-2 text-[13px] font-semibold text-white',
+                xmlDropNotice.tone === 'success'
+                  ? 'border-emerald-800 bg-emerald-700'
+                  : 'border-red-800 bg-red-700'
+              )}
+            >
+              {xmlDropNotice.tone === 'success' ? (
+                <CircleCheck
+                  aria-hidden="true"
+                  className="h-[18px] w-[18px] shrink-0"
+                  strokeWidth={2.4}
+                />
+              ) : (
+                <CircleAlert
+                  aria-hidden="true"
+                  className="h-[18px] w-[18px] shrink-0"
+                  strokeWidth={2.4}
+                />
+              )}
+              <span className="min-w-0 truncate">{xmlDropNotice.text}</span>
+            </div>
+          )}
+
+          <div
+            className={cx(
+              'blockly-canvas-wrap',
+              xmlDragActive && 'is-xml-drag-active'
+            )}
+            onDragEnter={handleXmlDragEnter}
+            onDragOver={handleXmlDragOver}
+            onDragLeave={handleXmlDragLeave}
+            onDrop={handleXmlDrop}
+          >
             <div ref={containerRef} className="maix-blockly absolute inset-0" />
+            {xmlDragActive && (
+              <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-[10px] border-2 border-dashed border-accent bg-surface/95 p-6 text-center shadow-[0_12px_40px_rgba(22,44,80,0.18)]">
+                <div>
+                  <FileUp
+                    aria-hidden="true"
+                    className="mx-auto h-10 w-10 text-accent"
+                    strokeWidth={1.8}
+                  />
+                  <p className="mt-3 text-[16px] font-semibold text-ink">
+                    {t('blockly.dropXml')}
+                  </p>
+                  <p className="mt-1 text-[12px] text-ink-dim">
+                    {t('blockly.dropXmlHint')}
+                  </p>
+                </div>
+              </div>
+            )}
             {mode === 'ai' && (
               <div className="blockly-ai-overlay">
                 <div className="mx-auto flex h-full max-w-3xl items-center justify-center">

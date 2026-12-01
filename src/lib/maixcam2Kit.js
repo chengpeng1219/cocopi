@@ -4,7 +4,11 @@ import * as enLocale from 'blockly/msg/en';
 import * as zhHansLocale from 'blockly/msg/zh-hans';
 import * as zhHantLocale from 'blockly/msg/zh-hant';
 import { pythonGenerator } from 'blockly/python';
-import { MAIX_PYTHON_PREAMBLE } from './maixBlocks.js';
+import {
+  buildMaixPythonPreamble,
+  collectMaixCodeCapabilities,
+  normalizePythonImports
+} from './maixBlocks.js';
 import { evaluateLegacyLocale } from './legacyLocale.js';
 import { partitionNestedCategoryBlocks } from './maixcam2Groups.js';
 import {
@@ -345,6 +349,14 @@ function installLegacyGeneratorShim() {
       if (overwrite || !this.definitions_[key]) {
         this.definitions_[key] = code;
       }
+    };
+  }
+  if (!pythonGenerator.moveVariableToEnd) {
+    pythonGenerator.moveVariableToEnd = function moveVariableToEnd(name, code) {
+      const key = `cocopi_variable_${name}`;
+      delete this.definitions_[key];
+      this.definitions_[key] = code;
+      return key;
     };
   }
   if (!pythonGenerator.addFunction) {
@@ -1313,7 +1325,9 @@ export function scanMaixcam2ToolboxDefinitions() {
 }
 
 export function generateMaixcam2Python(workspace) {
-  const code = pythonGenerator.workspaceToCode(workspace).trim();
+  const code = normalizePythonImports(
+    pythonGenerator.workspaceToCode(workspace)
+  ).trim();
   const usesLegacyStarterBlocks = workspace
     .getAllBlocks(false)
     .some((block) =>
@@ -1321,8 +1335,13 @@ export function generateMaixcam2Python(workspace) {
         block.type
       )
     );
-  if (code && usesLegacyStarterBlocks && !code.includes('from maix import')) {
-    return `${MAIX_PYTHON_PREAMBLE.trim()}\n\n${code}`;
+  if (code && usesLegacyStarterBlocks) {
+    const preamble = buildMaixPythonPreamble(
+      collectMaixCodeCapabilities(workspace)
+    ).trim();
+    return normalizePythonImports(
+      `${preamble ? `${preamble}\n\n` : ''}${code}`
+    ).trim();
   }
   return code;
 }

@@ -1054,50 +1054,6 @@ def v831_find_line(img):
 };
 
 
-Blockly.Blocks['ai_vision_find_lines'] = {
-    init: function () {
-        this.appendDummyInput()
-            .appendField(new Blockly.FieldImage("blockly/media/ai_vision_find_line.png", 50, 50, { alt: "*", flipRtl: "FALSE" }));
-        this.appendDummyInput()
-            .appendField(Blockly.Msg.ai_vision_from_canvas)
-            .appendField(new Blockly.FieldVariable("canvas"), "varitem")
-            .appendField(Blockly.Msg.ai_vision_find_line);
-        this.appendValueInput("xy")
-            .setCheck(null)
-            .appendField(Blockly.Msg.ai_vision_find_line_start_coord);
-        this.appendValueInput("wh")
-            .setCheck(null)
-            .appendField(Blockly.Msg.ai_vision_find_line_size);
-        /*this.appendValueInput("threshold")
-            .setCheck(null)
-            .appendField(Blockly.Msg.ai_vision_find_line_hoffman_threshold);
-        this.appendValueInput("theta_margin")
-            .setCheck(null)
-            .appendField(Blockly.Msg.ai_vision_find_line_merge_theta);
-        this.appendValueInput("rho_margin")
-            .setCheck(null)
-            .appendField(Blockly.Msg.ai_vision_find_line_merge_rho);*/
-        this.setOutput(true, null);
-        this.setColour("#f0983e");
-        this.setTooltip(Blockly.Msg.ai_vision_find_lines_TOOLTIP);
-        this.setHelpUrl("https://docs.singtown.com/micropython/zh/latest/openmvcam/library/omv.image.html?highlight=find_circles");
-    }
-};
-
-
-Blockly.Python['ai_vision_find_lines'] = function (block) {
-    var variable_name = Blockly.Python.variableDB_.getName(block.getFieldValue('varitem'), Blockly.Variables.NAME_TYPE);
-    //var threshold = Blockly.Python.valueToCode(block, 'threshold', Blockly.Python.ORDER_ATOMIC);
-    //var theta_margin = Blockly.Python.valueToCode(block, 'theta_margin', Blockly.Python.ORDER_ATOMIC);
-    //var rho_margin = Blockly.Python.valueToCode(block, 'rho_margin', Blockly.Python.ORDER_ATOMIC);
-    var xy = Blockly.Python.valueToCode(block, 'xy', Blockly.Python.ORDER_ATOMIC);
-    var wh = Blockly.Python.valueToCode(block, 'wh', Blockly.Python.ORDER_ATOMIC);
-    // TODO: Assemble Python into code variable.
-    var code = variable_name + '.find_lines(roi=(' + xy + ',' + wh + '), threshold = 1000, theta_margin = 25, rho_margin = 25)';
-    // TODO: Change ORDER_NONE to the correct strength.
-    return [code, Blockly.Python.ORDER_NONE];
-};
-
 Blockly.Blocks['ai_vision_find_rects'] = {
     init: function () {
         this.appendDummyInput()
@@ -1162,15 +1118,17 @@ Blockly.Python['ai_vision_find_lines'] = function (block) {
     var value_color = Blockly.Python.valueToCode(block, 'color', Blockly.Python.ORDER_ATOMIC);
     var value_xy = Blockly.Python.valueToCode(block, 'xy', Blockly.Python.ORDER_ATOMIC);
     var value_wh = Blockly.Python.valueToCode(block, 'wh', Blockly.Python.ORDER_ATOMIC);
-    Blockly.Python.definitions_[''] = `
+    value_color = value_color || '[[0, 40, -128, 127, -128, 127]]';
+    value_xy = value_xy || '0, 0';
+    value_wh = value_wh || `${variable_name}.width(), ${variable_name}.height()`;
+    Blockly.Python.definitions_['v831_find_blob_fun'] = `
 def v831_find_blob_fun(lane_trackingimg,region1,COLOR):
     IMGBLOB = lane_trackingimg.crop(region1[0],region1[1],region1[2],region1[3])
     blobsCANVAS = IMGBLOB.find_blobs(COLOR, merge=True)
     return blobsCANVAS
 `;
 
-    var code = `v831_find_blob_fun(${variable_name},(${value_xy},${value_wh}),${value_color})
-`;
+    var code = `v831_find_blob_fun(${variable_name}, (${value_xy}, ${value_wh}), ${value_color})`;
     return [code, Blockly.Python.ORDER_NONE];
 };
 Blockly.Blocks['ai_vision_find_blobs'] = {
@@ -1427,6 +1385,8 @@ Blockly.Python['ai_vision_color_analyze'] = function (block) {
     var variable_name = Blockly.Python.variableDB_.getName(block.getFieldValue('varitem'), Blockly.Variables.NAME_TYPE);
     var xy = Blockly.Python.valueToCode(block, 'xy', Blockly.Python.ORDER_ATOMIC);
     var wh = Blockly.Python.valueToCode(block, 'wh', Blockly.Python.ORDER_ATOMIC);
+    xy = xy || '0, 0';
+    wh = wh || `${variable_name}.width(), ${variable_name}.height()`;
     // TODO: Assemble Python into code variable.
     // MaixPy v4 沒有 get_blob_color()。它做的事很單純：把某塊區域的像素平均起來。
     // 自己裁一塊出來平均就等價，積木的插槽和回傳值都不用動。
