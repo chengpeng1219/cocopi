@@ -1,7 +1,0 @@
-{
-  "relay_url": "wss://cocopi.your-school.edu.cn/api/device/relay",
-  "device_id": "cocopi-lab-001",
-  "device_token": "replace-with-the-same-COCOPI_DEVICE_TOKEN",
-  "heartbeat_seconds": 20,
-  "max_concurrent_commands": 4
-}
