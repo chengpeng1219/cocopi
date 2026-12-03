@@ -1,8 +1,5 @@
 import * as Blockly from 'blockly';
 import 'blockly/blocks';
-import * as enLocale from 'blockly/msg/en';
-import * as zhHansLocale from 'blockly/msg/zh-hans';
-import * as zhHantLocale from 'blockly/msg/zh-hant';
 import { pythonGenerator } from 'blockly/python';
 import {
   buildMaixPythonPreamble,
@@ -16,52 +13,82 @@ import {
   COCOPI2_CATEGORY_BLOCK_TYPES
 } from './maixcam2CategoryStyles.js';
 
-import mpythonBlocksSource from '../../maixcam2-block-kit/runtime/blocks_mpython.min.js?raw';
-import mpythonGeneratorSource from '../../maixcam2-block-kit/runtime/python_mpython.min.js?raw';
-import headSource from '../../maixcam2-block-kit/runtime/head.js?raw';
-import citysSource from '../../maixcam2-block-kit/runtime/citys.js?raw';
-import defineColorsSource from '../../maixcam2-block-kit/runtime/define_colors.js?raw';
-import timeBlocksSource from '../../maixcam2-block-kit/runtime/time.js?raw';
-import timeGeneratorSource from '../../maixcam2-block-kit/runtime/python_time.js?raw';
-import utilityBlocksSource from '../../maixcam2-block-kit/runtime/utility.js?raw';
-import utilityGeneratorSource from '../../maixcam2-block-kit/runtime/python_utility.js?raw';
-import aiSource from '../../maixcam2-block-kit/blocks/ai.js?raw';
-import esp32Source from '../../maixcam2-block-kit/blocks/esp32.js?raw';
-import screenSource from '../../maixcam2-block-kit/blocks/maixcam2_screen.js?raw';
-import cameraSource from '../../maixcam2-block-kit/blocks/maixcam2_camera.js?raw';
-import audioSource from '../../maixcam2-block-kit/blocks/maixcam2_audio.js?raw';
-import nnSource from '../../maixcam2-block-kit/blocks/maixcam2_nn.js?raw';
-import ioSource from '../../maixcam2-block-kit/blocks/maixcam2_io.js?raw';
-import imuSource from '../../maixcam2-block-kit/blocks/maixcam2_imu.js?raw';
-import llmSource from '../../maixcam2-block-kit/blocks/maixcam2_llm.js?raw';
-import llm4gSource from '../../maixcam2-block-kit/blocks/maixcam2_llm4g.js?raw';
-import sd4gSource from '../../maixcam2-block-kit/blocks/maixcam2_sd4g.js?raw';
-import speechSource from '../../maixcam2-block-kit/blocks/maixcam2_speech.js?raw';
-import powerSource from '../../maixcam2-block-kit/blocks/maixcam2_power.js?raw';
-import kitMessages from '../../maixcam2-block-kit/i18n/messages.json';
-import zhHansKitMessagesSource from '../../maixcam2-block-kit/i18n/zh-hans.js?raw';
-import zhHantKitMessagesSource from '../../maixcam2-block-kit/i18n/zh-hant.js?raw';
-import enKitMessagesSource from '../../maixcam2-block-kit/i18n/en.js?raw';
 import toolboxConfig from '../../maixcam2-block-kit/toolbox.json';
 import sampleIndex from '../../maixcam2-block-kit/samples/index.json';
 
-const LOCALES = {
-  'zh-hans': zhHansLocale,
-  'zh-hant': zhHantLocale,
-  en: enLocale
+const LOCALE_LOADERS = {
+  'zh-hans': () => import('blockly/msg/zh-hans'),
+  'zh-hant': () => import('blockly/msg/zh-hant'),
+  en: () => import('blockly/msg/en')
 };
 
-const KIT_LOCALE_SOURCES = {
-  'zh-hans': zhHansKitMessagesSource,
-  'zh-hant': zhHantKitMessagesSource,
-  en: enKitMessagesSource
+const KIT_LOCALE_LOADERS = {
+  'zh-hans': () => import('../../maixcam2-block-kit/i18n/zh-hans.js?raw'),
+  'zh-hant': () => import('../../maixcam2-block-kit/i18n/zh-hant.js?raw'),
+  en: () => import('../../maixcam2-block-kit/i18n/en.js?raw')
 };
 
-const BASE_MESSAGE_KEYS = new Set([
-  ...Object.keys(zhHansLocale),
-  ...Object.keys(zhHantLocale),
-  ...Object.keys(enLocale)
-]);
+const KIT_MESSAGE_LOADERS = {
+  'zh-hans': () =>
+    import('../../maixcam2-block-kit/i18n/messages.zh-hans.json'),
+  'zh-hant': () =>
+    import('../../maixcam2-block-kit/i18n/messages.zh-hant.json'),
+  en: () => import('../../maixcam2-block-kit/i18n/messages.en.json')
+};
+
+const BLOCK_SOURCE_LOADERS = {
+  head: () => import('../../maixcam2-block-kit/runtime/head.js?raw'),
+  citys: () => import('../../maixcam2-block-kit/runtime/citys.js?raw'),
+  defineColors: () =>
+    import('../../maixcam2-block-kit/runtime/define_colors.js?raw'),
+  utility: () => import('../../maixcam2-block-kit/runtime/utility.js?raw'),
+  pythonUtility: () =>
+    import('../../maixcam2-block-kit/runtime/python_utility.js?raw'),
+  time: () => import('../../maixcam2-block-kit/runtime/time.js?raw'),
+  pythonTime: () =>
+    import('../../maixcam2-block-kit/runtime/python_time.js?raw'),
+  mpython: () =>
+    import('../../maixcam2-block-kit/runtime/blocks_mpython.min.js?raw'),
+  mpythonGenerator: () =>
+    import('../../maixcam2-block-kit/runtime/python_mpython.min.js?raw'),
+  ai: () => import('../../maixcam2-block-kit/blocks/ai.js?raw'),
+  esp32: () => import('../../maixcam2-block-kit/blocks/esp32.js?raw'),
+  screen: () =>
+    import('../../maixcam2-block-kit/blocks/maixcam2_screen.js?raw'),
+  camera: () =>
+    import('../../maixcam2-block-kit/blocks/maixcam2_camera.js?raw'),
+  audio: () =>
+    import('../../maixcam2-block-kit/blocks/maixcam2_audio.js?raw'),
+  nn: () => import('../../maixcam2-block-kit/blocks/maixcam2_nn.js?raw'),
+  io: () => import('../../maixcam2-block-kit/blocks/maixcam2_io.js?raw'),
+  imu: () => import('../../maixcam2-block-kit/blocks/maixcam2_imu.js?raw'),
+  llm: () => import('../../maixcam2-block-kit/blocks/maixcam2_llm.js?raw'),
+  llm4g: () => import('../../maixcam2-block-kit/blocks/maixcam2_llm4g.js?raw'),
+  sd4g: () => import('../../maixcam2-block-kit/blocks/maixcam2_sd4g.js?raw'),
+  speech: () =>
+    import('../../maixcam2-block-kit/blocks/maixcam2_speech.js?raw'),
+  power: () =>
+    import('../../maixcam2-block-kit/blocks/maixcam2_power.js?raw')
+};
+
+const CORE_SOURCE_IDS = [
+  'head',
+  'citys',
+  'defineColors',
+  'utility',
+  'pythonUtility',
+  'time',
+  'pythonTime',
+  'mpython'
+];
+
+const CATEGORY_SOURCE_IDS = {
+  catAI: ['ai', 'io', 'imu', 'screen', 'camera', 'audio', 'power'],
+  ExtendedFunction: ['ai', 'screen'],
+  AI: ['ai', 'nn', 'llm', 'llm4g', 'sd4g', 'speech'],
+  catTime: ['esp32'],
+  catSerialComm: []
+};
 
 const COMPAT_LABELS = {
   'zh-hans': {
@@ -282,31 +309,6 @@ const TOOLBOX_LABELS = {
   }
 };
 
-const BLOCK_SOURCES = [
-  headSource,
-  citysSource,
-  defineColorsSource,
-  utilityBlocksSource,
-  utilityGeneratorSource,
-  timeBlocksSource,
-  timeGeneratorSource,
-  mpythonBlocksSource,
-  mpythonGeneratorSource,
-  aiSource,
-  screenSource,
-  cameraSource,
-  audioSource,
-  nnSource,
-  ioSource,
-  imuSource,
-  llmSource,
-  llm4gSource,
-  sd4gSource,
-  speechSource,
-  powerSource,
-  esp32Source
-];
-
 const COCOPI_POWER_BLOCK_TYPES = [
   'extension_servo_setup_on_ai',
   'extension_servo_write_on_ai',
@@ -317,13 +319,28 @@ const COCOPI_POWER_BLOCK_TYPES = [
 let initialized = false;
 let initializedLanguage = '';
 const toolboxCache = new Map();
+const localeCache = new Map();
+const kitLocaleCache = new Map();
+const sourceCache = new Map();
+const loadedSourceIds = new Set();
+const sourceLoadPromises = new Map();
+let legacyOwnedBlockTypes = new Set();
+let activeSourceBlockCollector = null;
+let kitOperationQueue = Promise.resolve();
 let legacyBlockly;
 let legacyPythonGenerator;
+let baseMessageKeys = new Set();
 
 function normalizeKitLanguage(language) {
   if (language === 'en') return 'en';
   if (language === 'zh-hant') return 'zh-hant';
   return 'zh-hans';
+}
+
+function enqueueKitOperation(task) {
+  const result = kitOperationQueue.then(task, task);
+  kitOperationQueue = result.catch(() => {});
+  return result;
 }
 
 function installLegacyGeneratorShim() {
@@ -487,7 +504,11 @@ function createLegacyBlocklyProxy() {
       ) {
         return true;
       }
-      return Reflect.set(target, property, value);
+      const result = Reflect.set(target, property, value);
+      if (result && typeof property === 'string') {
+        activeSourceBlockCollector?.add(property);
+      }
+      return result;
     }
   });
   legacyBlockly = Object.assign(Object.create(null), Blockly, {
@@ -584,7 +605,7 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
     }
   };
 
-  Blockly.Blocks.math_division_consult ||= {
+  Blockly.Blocks.math_division_consult = {
     init() {
       this.jsonInit({
         message0: labels.division,
@@ -598,7 +619,7 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
       });
     }
   };
-  Blockly.Blocks.math_convert ||= {
+  Blockly.Blocks.math_convert = {
     init() {
       this.jsonInit({
         message0: labels.convertNumber,
@@ -619,7 +640,7 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
       });
     }
   };
-  Blockly.Blocks.math_number_bits_ops ||= {
+  Blockly.Blocks.math_number_bits_ops = {
     init() {
       this.jsonInit({
         message0: '%1 %2 %3',
@@ -644,7 +665,7 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
       });
     }
   };
-  Blockly.Blocks.text_list ||= {
+  Blockly.Blocks.text_list = {
     init() {
       this.appendDummyInput()
         .appendField(labels.listOpen)
@@ -654,7 +675,7 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
       this.setColour(Blockly.Blocks.lists.HUE);
     }
   };
-  Blockly.Blocks.text_tuple ||= {
+  Blockly.Blocks.text_tuple = {
     init() {
       this.appendDummyInput()
         .appendField(labels.tupleOpen)
@@ -664,7 +685,7 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
       this.setColour(192);
     }
   };
-  Blockly.Blocks.text_dict ||= {
+  Blockly.Blocks.text_dict = {
     init() {
       this.appendDummyInput()
         .appendField(labels.dictOpen)
@@ -674,7 +695,7 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
       this.setColour(32);
     }
   };
-  Blockly.Blocks.raw_block ||= {
+  Blockly.Blocks.raw_block = {
     init() {
       this.appendDummyInput()
         .appendField(labels.codeBlock)
@@ -684,7 +705,7 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
       this.setColour(Blockly.Blocks.utility.HUE);
     }
   };
-  Blockly.Blocks.raw_expression ||= {
+  Blockly.Blocks.raw_expression = {
     init() {
       this.appendDummyInput()
         .appendField(labels.codeExpression)
@@ -998,17 +1019,15 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
     block.getFieldValue('TEXT') || '',
     pythonGenerator.ORDER_ATOMIC
   ];
-  if (!Blockly.Blocks.controls_repeat_forever) {
-    Blockly.Blocks.controls_repeat_forever = {
-      init() {
-        this.appendDummyInput().appendField(labels.repeatForever);
-        this.appendStatementInput('DO').appendField(labels.do);
-        this.setPreviousStatement(true, null);
-        this.setNextStatement(true, null);
-        this.setColour('#9d64fd');
-      }
-    };
-  }
+  Blockly.Blocks.controls_repeat_forever = {
+    init() {
+      this.appendDummyInput().appendField(labels.repeatForever);
+      this.appendStatementInput('DO').appendField(labels.do);
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setColour('#9d64fd');
+    }
+  };
   pythonGenerator.forBlock.controls_repeat_forever = (block, generator) => {
     generator.definitions_['cocopi_import_app'] ??= 'from maix import app';
     const body =
@@ -1175,78 +1194,304 @@ function applyCategoryBlockColours(language) {
     };
     definition.__cocopiCategoryColour = colour;
   }
-}
 
-export function initializeMaixcam2Kit(language = 'zh-hans') {
-  const normalized = normalizeKitLanguage(language);
-  if (initialized && initializedLanguage === normalized) {
-    return normalized;
-  }
-  Blockly.setLocale(LOCALES[normalized]);
-  evaluateLegacyLocale(KIT_LOCALE_SOURCES[normalized], Blockly);
-  for (const [key, value] of Object.entries(kitMessages[normalized] || {})) {
-    if (!BASE_MESSAGE_KEYS.has(key) || Blockly.Msg[key] === undefined) {
-      Blockly.Msg[key] = value;
+  for (const workspace of Blockly.Workspace.getAll()) {
+    for (const block of workspace.getAllBlocks(false)) {
+      const colour = colourMap[block.type];
+      if (colour && block.getColour?.() !== colour) {
+        block.setColour(colour);
+      }
     }
   }
-  Blockly.Variables.NAME_TYPE ||= 'VARIABLE';
-  installLegacyJsonInitShim();
+}
 
-  if (!initialized) {
-    const legacy = createLegacyBlocklyProxy();
-    Blockly.Blocks.lists ||= { HUE: 260 };
-    Blockly.Blocks.texts ||= { HUE: 160 };
-    const preservedBlocks = new Map(Object.entries(Blockly.Blocks));
-    const preservedGenerators = new Map(Object.entries(pythonGenerator.forBlock));
-    const goog = {
-      provide(name) {
-        const parts = String(name).split('.');
-        let target = parts[0] === 'Blockly' ? legacy : globalThis;
-        for (let index = parts[0] === 'Blockly' ? 1 : 0; index < parts.length; index += 1) {
-          const key = parts[index];
-          if (!target[key]) target[key] = {};
-          target = target[key];
-        }
-      },
-      require() {}
-    };
-    const combinedSource = BLOCK_SOURCES.join('\n\n');
+async function loadLocaleBundle(normalized) {
+  if (!localeCache.has(normalized)) {
+    localeCache.set(normalized, LOCALE_LOADERS[normalized]());
+  }
+  if (!kitLocaleCache.has(normalized)) {
+    kitLocaleCache.set(normalized, KIT_LOCALE_LOADERS[normalized]());
+  }
+  const [localeModule, kitLocaleModule, messagesModule] = await Promise.all([
+    localeCache.get(normalized),
+    kitLocaleCache.get(normalized),
+    KIT_MESSAGE_LOADERS[normalized]()
+  ]);
+  return {
+    locale: localeModule,
+    kitSource: kitLocaleModule.default ?? kitLocaleModule,
+    messages: messagesModule.default ?? messagesModule
+  };
+}
+
+async function loadRawSource(sourceId) {
+  if (!BLOCK_SOURCE_LOADERS[sourceId]) {
+    throw new Error(`未知的积木模块: ${sourceId}`);
+  }
+  if (!sourceCache.has(sourceId)) {
+    if (!sourceLoadPromises.has(sourceId)) {
+      sourceLoadPromises.set(
+        sourceId,
+        BLOCK_SOURCE_LOADERS[sourceId]().then(
+          (module) => module.default ?? module
+        )
+      );
+    }
+    try {
+      sourceCache.set(sourceId, await sourceLoadPromises.get(sourceId));
+    } finally {
+      sourceLoadPromises.delete(sourceId);
+    }
+  }
+  return sourceCache.get(sourceId);
+}
+
+function evaluateSourceBundle(
+  sourceIds,
+  { replaceLegacyBlocks = false } = {}
+) {
+  const sources = sourceIds
+    .map((sourceId) => sourceCache.get(sourceId))
+    .filter(Boolean);
+  if (sources.length === 0) return;
+
+  const legacy = createLegacyBlocklyProxy();
+  Blockly.Blocks.lists ||= { HUE: 260 };
+  Blockly.Blocks.texts ||= { HUE: 160 };
+
+  if (replaceLegacyBlocks) {
+    for (const type of legacyOwnedBlockTypes) {
+      delete Blockly.Blocks[type];
+    }
+  }
+  const preservedBlocks = new Map(Object.entries(Blockly.Blocks));
+  const preservedGenerators = new Map(Object.entries(pythonGenerator.forBlock));
+  const goog = {
+    provide(name) {
+      const parts = String(name).split('.');
+      let target = parts[0] === 'Blockly' ? legacy : globalThis;
+      for (
+        let index = parts[0] === 'Blockly' ? 1 : 0;
+        index < parts.length;
+        index += 1
+      ) {
+        const key = parts[index];
+        if (!target[key]) target[key] = {};
+        target = target[key];
+      }
+    },
+    require() {}
+  };
+  const collector = new Set();
+  activeSourceBlockCollector = collector;
+  try {
     new Function(
       'Blockly',
       'goog',
       'window',
       'document',
-      combinedSource
+      sources.join('\n\n')
     )(legacy, goog, globalThis.window, globalThis.document);
-    for (const [type, definition] of preservedBlocks) {
-      Blockly.Blocks[type] = definition;
+  } finally {
+    activeSourceBlockCollector = null;
+  }
+  for (const [type, definition] of preservedBlocks) {
+    Blockly.Blocks[type] = definition;
+  }
+  for (const [type, generator] of preservedGenerators) {
+    pythonGenerator.forBlock[type] = generator;
+  }
+  if (replaceLegacyBlocks) {
+    legacyOwnedBlockTypes = collector;
+  } else {
+    collector.forEach((type) => legacyOwnedBlockTypes.add(type));
+  }
+}
+
+function reloadLoadedSourcesForLanguage() {
+  if (loadedSourceIds.size === 0) return;
+  evaluateSourceBundle([...loadedSourceIds], {
+    replaceLegacyBlocks: true
+  });
+}
+
+async function ensureSourceIds(sourceIds) {
+  const pending = [...new Set(sourceIds)].filter(
+    (sourceId) => !loadedSourceIds.has(sourceId)
+  );
+  if (pending.length === 0) return;
+  await Promise.all(pending.map(loadRawSource));
+  evaluateSourceBundle(pending);
+  pending.forEach((sourceId) => loadedSourceIds.add(sourceId));
+}
+
+function categorySourceIds(categoryIds = []) {
+  const ids = [];
+  for (const categoryId of categoryIds) {
+    let sourceCategoryId = categoryId;
+    if (/^catHw|^catMedia/.test(categoryId)) {
+      sourceCategoryId = categoryId.startsWith('catMedia')
+        ? 'ExtendedFunction'
+        : 'catAI';
+    } else if (/^catAi/.test(categoryId)) {
+      sourceCategoryId = 'AI';
     }
-    for (const [type, generator] of preservedGenerators) {
-      pythonGenerator.forBlock[type] = generator;
+    ids.push(...(CATEGORY_SOURCE_IDS[sourceCategoryId] || []));
+  }
+  return [...new Set(ids)];
+}
+
+function categoriesForBlockTypes(blockTypes = []) {
+  const requested = new Set(blockTypes);
+  const categories = new Set();
+  let hasUnknownBlock = false;
+  for (const type of requested) {
+    let matched = false;
+    for (const category of toolboxConfig.categories) {
+      if (category.blocks?.includes(type)) {
+        categories.add(category.id || category.name);
+        matched = true;
+      }
     }
+    if (!matched && !type.startsWith('maix_')) {
+      hasUnknownBlock = true;
+    }
+  }
+  if (hasUnknownBlock) {
+    toolboxConfig.categories.forEach((category) => {
+      if (category.id) categories.add(category.id);
+    });
+  }
+  return [...categories];
+}
+
+async function ensureMaixcam2CategoriesUnlocked(
+  categoryIds = [],
+  language = initializedLanguage || 'zh-hans'
+) {
+  await initializeMaixcam2KitUnlocked(language);
+  const sourceIds = categorySourceIds(categoryIds);
+  if (sourceIds.length > 0) {
+    await ensureSourceIds(['mpythonGenerator', ...sourceIds]);
+    defineCompatibilityBlocks(initializedLanguage);
+    applyCategoryBlockColours(initializedLanguage);
+  }
+  return sourceIds;
+}
+
+export function ensureMaixcam2Categories(
+  categoryIds = [],
+  language = initializedLanguage || 'zh-hans'
+) {
+  return enqueueKitOperation(() =>
+    ensureMaixcam2CategoriesUnlocked(categoryIds, language)
+  );
+}
+
+async function ensureMaixcam2BlocksForTypesUnlocked(
+  blockTypes = [],
+  language = initializedLanguage || 'zh-hans'
+) {
+  return ensureMaixcam2CategoriesUnlocked(
+    categoriesForBlockTypes(blockTypes),
+    language
+  );
+}
+
+export function ensureMaixcam2BlocksForTypes(
+  blockTypes = [],
+  language = initializedLanguage || 'zh-hans'
+) {
+  return enqueueKitOperation(() =>
+    ensureMaixcam2BlocksForTypesUnlocked(blockTypes, language)
+  );
+}
+
+async function ensureMaixcam2GeneratorUnlocked(
+  language = initializedLanguage || 'zh-hans'
+) {
+  await initializeMaixcam2KitUnlocked(language);
+  await ensureSourceIds(['mpythonGenerator']);
+  defineCompatibilityBlocks(initializedLanguage);
+}
+
+export function ensureMaixcam2Generator(
+  language = initializedLanguage || 'zh-hans'
+) {
+  return enqueueKitOperation(() =>
+    ensureMaixcam2GeneratorUnlocked(language)
+  );
+}
+
+async function initializeMaixcam2KitUnlocked(
+  language = 'zh-hans',
+  { categoryIds = [], blockTypes = [] } = {}
+) {
+  const normalized = normalizeKitLanguage(language);
+  const { locale, kitSource, messages } = await loadLocaleBundle(normalized);
+  const languageChanged = initializedLanguage !== normalized;
+  if (languageChanged) {
+    for (const key of Object.keys(Blockly.Msg)) {
+      delete Blockly.Msg[key];
+    }
+    Blockly.setLocale(locale);
+    baseMessageKeys = new Set(Object.keys(locale));
+    const preservedBaseMessages = new Map(
+      [...baseMessageKeys].map((key) => [key, Blockly.Msg[key]])
+    );
+    evaluateLegacyLocale(kitSource, Blockly);
+    for (const [key, value] of Object.entries(messages || {})) {
+      if (!baseMessageKeys.has(key) || Blockly.Msg[key] === undefined) {
+        Blockly.Msg[key] = value;
+      }
+    }
+    for (const [key, value] of preservedBaseMessages) {
+      if (value !== undefined) Blockly.Msg[key] = value;
+    }
+    Blockly.Variables.NAME_TYPE ||= 'VARIABLE';
+    installLegacyJsonInitShim();
+  }
+
+  if (!initialized) {
+    await ensureSourceIds(CORE_SOURCE_IDS);
     defineCompatibilityBlocks(normalized);
     initialized = true;
-  } else if (initializedLanguage !== normalized) {
+  } else if (languageChanged) {
+    reloadLoadedSourcesForLanguage();
     defineCompatibilityBlocks(normalized);
+    applyCategoryBlockColours(normalized);
   }
   initializedLanguage = normalized;
+
+  const requestedCategories = [
+    ...categoryIds,
+    ...categoriesForBlockTypes(blockTypes)
+  ];
+  if (requestedCategories.length > 0) {
+    await ensureMaixcam2CategoriesUnlocked(requestedCategories, normalized);
+  }
+
   if (import.meta.env.DEV) {
     globalThis.__cocopi2_KIT_DEBUG__ = {
-      logicNegateInit: String(Blockly.Blocks.logic_negate?.init || ''),
-      logicNegateMessage: Blockly.Msg.LOGIC_NEGATE_TITLE,
-      repeatMessage: Blockly.Msg.CONTROLS_REPEAT_TITLE,
-      moduloMessage: Blockly.Msg.MATH_MODULO_TITLE,
-      constrainMessage: Blockly.Msg.MATH_CONSTRAIN_TITLE,
-      forMessage: Blockly.Msg.CONTROLS_FOR_TITLE,
-      forEachMessage: Blockly.Msg.CONTROLS_FOREACH_TITLE,
-      mutatorType: typeof globalThis.Blockly?.Mutator
+      language: normalized,
+      loadedSources: [...loadedSourceIds],
+      loadedBlocks: Object.keys(Blockly.Blocks).length
     };
   }
   return normalized;
 }
 
-export function getMaixcam2Toolbox(language = 'zh-hans') {
-  const normalized = initializeMaixcam2Kit(language);
+export function initializeMaixcam2Kit(
+  language = 'zh-hans',
+  options = {}
+) {
+  return enqueueKitOperation(() =>
+    initializeMaixcam2KitUnlocked(language, options)
+  );
+}
+
+async function getMaixcam2ToolboxUnlocked(language = 'zh-hans') {
+  const normalized = await initializeMaixcam2KitUnlocked(language);
   const cached = toolboxCache.get(normalized);
   if (cached) return cached.cloneNode(true);
   const root = Blockly.utils.xml.textToDom(toolboxConfig.toolboxXml);
@@ -1257,6 +1502,10 @@ export function getMaixcam2Toolbox(language = 'zh-hans') {
   applyCategoryBlockColours(normalized);
   toolboxCache.set(normalized, root.cloneNode(true));
   return root;
+}
+
+export function getMaixcam2Toolbox(language = 'zh-hans') {
+  return enqueueKitOperation(() => getMaixcam2ToolboxUnlocked(language));
 }
 
 export function getMaixcam2CategoryList(language = 'zh-hans') {
@@ -1324,7 +1573,11 @@ export function scanMaixcam2ToolboxDefinitions() {
   return result;
 }
 
-export function generateMaixcam2Python(workspace) {
+async function generateMaixcam2PythonUnlocked(
+  workspace,
+  language = initializedLanguage || 'zh-hans'
+) {
+  await ensureMaixcam2GeneratorUnlocked(language);
   const code = normalizePythonImports(
     pythonGenerator.workspaceToCode(workspace)
   ).trim();
@@ -1346,8 +1599,19 @@ export function generateMaixcam2Python(workspace) {
   return code;
 }
 
+export function generateMaixcam2Python(
+  workspace,
+  language = initializedLanguage || 'zh-hans'
+) {
+  return enqueueKitOperation(() =>
+    generateMaixcam2PythonUnlocked(workspace, language)
+  );
+}
+
 export async function loadMaixcam2Sample(filename) {
-  const response = await fetch(`/maixcam2-block-kit/samples/${filename}`);
+  const response = await fetch(
+    `${import.meta.env.BASE_URL}maixcam2-block-kit/samples/${filename}`
+  );
   if (!response.ok) {
     throw new Error(`样例加载失败（HTTP ${response.status}）`);
   }

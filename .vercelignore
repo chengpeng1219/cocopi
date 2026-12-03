@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+.maixpy
+.review
+.versions
+*.zip
+dist
+logs
+node_modules
+tests

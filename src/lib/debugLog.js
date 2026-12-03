@@ -97,6 +97,7 @@ function scheduleFlush() {
   if (
     typeof window === 'undefined' ||
     typeof fetch !== 'function' ||
+    (typeof navigator !== 'undefined' && navigator.onLine === false) ||
     flushTimer
   ) {
     return;
@@ -120,6 +121,9 @@ function installFlushListeners() {
       void flushDebugLogs({ keepalive: true });
     }
   });
+  window.addEventListener('online', () => {
+    void flushDebugLogs();
+  });
 }
 
 export async function flushDebugLogs({ keepalive = false } = {}) {
@@ -127,7 +131,8 @@ export async function flushDebugLogs({ keepalive = false } = {}) {
     flushPromise ||
     pendingEntries.length === 0 ||
     !activeSession ||
-    typeof fetch !== 'function'
+    typeof fetch !== 'function' ||
+    (typeof navigator !== 'undefined' && navigator.onLine === false)
   ) {
     return flushPromise;
   }

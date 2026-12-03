@@ -31,6 +31,86 @@ test('MaixCAM2 kit contains every declared block and runtime file', () => {
   }
 });
 
+test('browser kit loads current language and block sources through lazy chunks', () => {
+  const source = fs.readFileSync('src/lib/maixcam2Kit.js', 'utf8');
+  assert.match(source, /import\('blockly\/msg\/zh-hans'\)/);
+  assert.match(source, /i18n\/zh-hans\.js\?raw/);
+  assert.match(source, /BLOCK_SOURCE_LOADERS/);
+  assert.match(source, /ensureMaixcam2Categories/);
+  assert.doesNotMatch(source, /i18n\/messages\.json/);
+  assert.doesNotMatch(source, /BLOCK_SOURCES\.join/);
+});
+
+test('language switching stays pinned through lazy category loading and generation', () => {
+  const kitSource = fs.readFileSync('src/lib/maixcam2Kit.js', 'utf8');
+  const sectionSource = fs.readFileSync(
+    'src/components/BlocklySection.jsx',
+    'utf8'
+  );
+  assert.match(
+    kitSource,
+    /ensureMaixcam2Categories\([\s\S]*language = initializedLanguage/
+  );
+  assert.match(
+    kitSource,
+    /generateMaixcam2Python\([\s\S]*language = initializedLanguage/
+  );
+  assert.match(sectionSource, /ensureMaixcam2Categories\(\[category\.id\], language\)/);
+  assert.doesNotMatch(sectionSource, /preloadMaixcam2CommonCategories/);
+  assert.doesNotMatch(sectionSource, /scheduleIdleTask/);
+  assert.match(sectionSource, /generateMaixcam2Python\(workspace, language\)/);
+  assert.match(sectionSource, /localizeStarterTextState/);
+  assert.match(sectionSource, /cocopi2 is ready/);
+  assert.match(sectionSource, /categorySelectionRef/);
+  assert.match(
+    sectionSource,
+    /selectionId !== categorySelectionRef\.current/
+  );
+});
+
+test('list and encoding blocks include localized legacy messages', () => {
+  const requiredKeys = [
+    'CocoRobo_return_list_MESSAGE0',
+    'LIST_ORDER_ITEM_MESSAGE0',
+    'CocoRobo_lists_append_MESSAGE0',
+    'LIST_ITEM_EXIST_MESSAGE0',
+    'CocoRobo_lists_extend_MESSAGE0',
+    'CocoRobo_lists_clear_MESSAGE0',
+    'CocoRobo_INT_TO_CHR_MESSAGE0',
+    'CocoRobo_CHR_TO_INT_MESSAGE0',
+    'CocoRobo_STR_TO_HEX_MESSAGE0',
+    'CocoRobo_HEX_TO_BIN_STR_MESSAGE0',
+    'CocoRobo_DATA_TO_BASE64_MESSAGE0',
+    'CocoRobo_BASE64_TO_DATA_MESSAGE0'
+  ];
+  for (const language of ['zh-hans', 'zh-hant', 'en']) {
+    const messages = JSON.parse(
+      fs.readFileSync(
+        path.join(kitRoot, `i18n/messages.${language}.json`),
+        'utf8'
+      )
+    );
+    for (const key of requiredKeys) {
+      assert.ok(messages[key], `${language} missing ${key}`);
+      assert.doesNotMatch(messages[key], /MESSAGE\d+/);
+    }
+  }
+});
+
+test('loaded legacy blocks are re-registered after language changes', () => {
+  const source = fs.readFileSync('src/lib/maixcam2Kit.js', 'utf8');
+  assert.match(source, /KIT_MESSAGE_LOADERS/);
+  assert.match(source, /legacyOwnedBlockTypes/);
+  assert.match(source, /reloadLoadedSourcesForLanguage/);
+  assert.match(source, /replaceLegacyBlocks: true/);
+  assert.match(source, /Blockly\.Workspace\.getAll\(\)/);
+  assert.match(source, /enqueueKitOperation/);
+  assert.match(source, /kitOperationQueue/);
+  assert.match(source, /initializeMaixcam2KitUnlocked/);
+  assert.doesNotMatch(source, /Blockly\.Blocks\.text_list \|\|=/);
+  assert.doesNotMatch(source, /Blockly\.Blocks\.text_tuple \|\|=/);
+});
+
 test('MaixCAM2 toolbox contains only allowed categories and block types', () => {
   const expectedCategories = [
     '逻辑',

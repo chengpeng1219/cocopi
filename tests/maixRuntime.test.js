@@ -53,8 +53,11 @@ test('buildDeploymentScript enters development mode before starting code', () =>
   assert.match(script, /display_holder_processes/);
   assert.match(script, /release_display_resources/);
   assert.match(script, /stage': 'display_release/);
-  assert.match(script, /if PREVIOUS_PID is not None/);
-  assert.match(script, /systemctl', 'stop', 'launcher\.service/);
+  assert.match(script, /def wait_until/);
+  assert.match(script, /wait_until\(lambda: not user_processes\(\), 1\.0\)/);
+  assert.match(script, /'\[APP_READY\]' in output/);
+  assert.match(script, /startup_ms/);
+  assert.match(script, /'systemctl',\s*'stop',\s*'launcher\.service'/);
   assert.match(script, /stdin=subprocess\.DEVNULL/);
   assert.match(script, /start_new_session=True/);
   assert.match(script, /restore_launcher_service/);

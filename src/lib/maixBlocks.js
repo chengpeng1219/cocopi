@@ -1,10 +1,5 @@
 import * as Blockly from 'blockly';
-import * as zhHans from 'blockly/msg/zh-hans';
-import * as zhHant from 'blockly/msg/zh-hant';
-import * as en from 'blockly/msg/en';
 import { Order, pythonGenerator } from 'blockly/python';
-
-Blockly.setLocale(zhHans);
 
 function normalizeLanguage(value) {
   const normalized = String(value || '').trim().toLowerCase();
@@ -224,12 +219,6 @@ const BASE_BLOCK_DEFINITIONS = [
   }
 ];
 
-const BLOCKLY_LOCALES = {
-  'zh-hans': zhHans,
-  'zh-hant': zhHant,
-  en
-};
-
 let currentBlockLanguage = '';
 
 function localizedBlockDefinitions(language) {
@@ -256,7 +245,6 @@ function localizedBlockDefinitions(language) {
 export function applyMaixBlockLocale(language) {
   const normalized = normalizeLanguage(language);
   if (currentBlockLanguage === normalized) return normalized;
-  Blockly.setLocale(BLOCKLY_LOCALES[normalized] || zhHans);
   Blockly.common.defineBlocksWithJsonArray(localizedBlockDefinitions(normalized));
   currentBlockLanguage = normalized;
   return normalized;

@@ -21,6 +21,8 @@ import {
   Combine,
   Copy,
   Cpu,
+  Crop,
+  Crosshair,
   Download,
   Eye,
   FileUp,
@@ -41,36 +43,40 @@ import {
   RadioTower,
   Redo2,
   Repeat2,
-  RotateCcw,
+  RotateCw,
   Search,
   Send,
-  ShieldCheck,
   Sparkles,
+  StopCircle,
   SquareFunction,
   Terminal,
   ToggleLeft,
   Trash2,
   Type,
   Undo2,
+  Upload,
   Usb,
   Variable,
   Video,
   Volume2,
-  Waypoints
+  Waypoints,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react';
 import {
   applyMaixBlockLocale,
-  MAIX_THEME,
-  createStarterWorkspaceState,
+  MAIX_THEME
 } from '../lib/maixBlocks.js';
 import { useI18n } from '../lib/i18n.jsx';
 import {
+  ensureMaixcam2BlocksForTypes,
+  ensureMaixcam2Categories,
   generateMaixcam2Python,
   getMaixcam2CategoryList,
   getMaixcam2SampleGroups,
   getMaixcam2Toolbox,
-  loadMaixcam2Sample,
-  scanMaixcam2ToolboxDefinitions
+  initializeMaixcam2Kit,
+  loadMaixcam2Sample
 } from '../lib/maixcam2Kit.js';
 import {
   loadIndexedWorkspaceState,
@@ -78,6 +84,7 @@ import {
   readWorkspaceStorageMode,
   saveWorkspaceState
 } from '../lib/blocklyStorage.js';
+import { captureBlocklyPng } from '../lib/blocklyScreenshot.js';
 import Maixcam2ExamplesModal from './Maixcam2ExamplesModal.jsx';
 import {
   LOG_TONE_CLASS,
@@ -92,6 +99,21 @@ import {
 const DEFAULT_CONSOLE_HEIGHT = 190;
 const TRASH_FLYOUT_WIDTH = 300;
 const MAX_DROP_XML_BYTES = 4 * 1024 * 1024;
+const STARTER_TEXT_BY_LANGUAGE = {
+  'zh-hans': 'cocopi2 已就绪',
+  'zh-hant': 'cocopi2 已就緒',
+  en: 'cocopi2 is ready'
+};
+const STARTER_TEXT_VALUES = new Set(Object.values(STARTER_TEXT_BY_LANGUAGE));
+
+function createEmptyWorkspaceState() {
+  return {
+    blocks: {
+      languageVersion: 0,
+      blocks: []
+    }
+  };
+}
 const CATEGORY_ICONS = {
   waypoints: Waypoints,
   repeat: Repeat2,
@@ -128,8 +150,22 @@ const CATEGORY_ICONS = {
 function resetWorkspaceView(workspace) {
   if (!workspace) return;
   Blockly.svgResize(workspace);
-  const startScale = workspace.options?.zoomOptions?.startScale;
-  if (Number.isFinite(startScale)) workspace.setScale(startScale);
+  const zoomOptions = workspace.options?.zoomOptions;
+  const targetScale = zoomOptions?.startScale;
+  const speed = zoomOptions?.scaleSpeed;
+  if (
+    Number.isFinite(targetScale) &&
+    Number.isFinite(speed) &&
+    speed > 0 &&
+    targetScale > 0 &&
+    workspace.scale > 0
+  ) {
+    const amount =
+      Math.log(targetScale / workspace.scale) / Math.log(speed);
+    workspace.beginCanvasTransition();
+    workspace.zoomCenter(amount);
+    setTimeout(() => workspace.endCanvasTransition(), 500);
+  }
   workspace.scrollCenter();
 }
 
@@ -167,13 +203,59 @@ function constrainTrashFlyout(workspace) {
   flyout.__cocopiConstrainedWidth = true;
 }
 
+function collectSerializedBlockTypes(state) {
+  const types = new Set();
+  const visit = (value) => {
+    if (!value || typeof value !== 'object') return;
+    if (typeof value.type === 'string') types.add(value.type);
+    for (const child of Object.values(value)) visit(child);
+  };
+  visit(state);
+  return [...types];
+}
+
+function collectXmlBlockTypes(xmlText) {
+  return [
+    ...new Set(
+      [...String(xmlText || '').matchAll(/<block[^>]+type="([^"]+)"/g)].map(
+        (match) => match[1]
+      )
+    )
+  ];
+}
+
+function localizeStarterTextState(state, language) {
+  const nextText =
+    STARTER_TEXT_BY_LANGUAGE[language] || STARTER_TEXT_BY_LANGUAGE['zh-hans'];
+  const visit = (value) => {
+    if (!value || typeof value !== 'object') return;
+    if (
+      value.type === 'maix_draw_text' &&
+      value.inputs?.TEXT?.shadow?.type === 'text'
+    ) {
+      const fields = value.inputs.TEXT.shadow.fields;
+      if (fields && STARTER_TEXT_VALUES.has(fields.TEXT)) {
+        fields.TEXT = nextText;
+      }
+    }
+    Object.values(value).forEach(visit);
+  };
+  visit(state);
+  return state;
+}
+
 export default function BlocklySection({
   id = 'blocks',
   code,
   onCodeChange,
   connStatus,
-  deviceInfo,
   isProgramBusy,
+  isUploading,
+  isRestarting,
+  onUploadCode,
+  onRunCode,
+  onStopProgram,
+  onRestartDevice,
   aiPrompt,
   onAiPromptChange,
   onAiGenerate,
@@ -208,6 +290,7 @@ export default function BlocklySection({
   const dropNoticeTimerRef = useRef(null);
   const dragDepthRef = useRef(0);
   const onCodeChangeRef = useRef(onCodeChange);
+  const categorySelectionRef = useRef(0);
 
   const [mode, setMode] = useState('blocks');
   const [codeEditable, setCodeEditable] = useState(false);
@@ -220,9 +303,11 @@ export default function BlocklySection({
   const [terminalCollapsed, setTerminalCollapsed] = useState(true);
   const [codePanelCollapsed, setCodePanelCollapsed] = useState(false);
   const [workspaceSaveError, setWorkspaceSaveError] = useState('');
+  const [operationError, setOperationError] = useState('');
   const [showExamples, setShowExamples] = useState(false);
   const [xmlDragActive, setXmlDragActive] = useState(false);
   const [xmlDropNotice, setXmlDropNotice] = useState(null);
+  const [deleteDropTarget, setDeleteDropTarget] = useState('');
 
   const connected = connStatus === 'connected';
   const filteredCategories = useMemo(() => {
@@ -319,7 +404,8 @@ export default function BlocklySection({
         throw new Error(t('import.tooLarge'));
       }
       const text = await file.text();
-      const blockCount = workspaceApiRef?.current?.importXml(text) || 0;
+      const blockCount =
+        (await workspaceApiRef?.current?.importXml(text)) || 0;
       if (!blockCount) {
         throw new Error(t('blockly.dropXmlEmpty'));
       }
@@ -343,310 +429,404 @@ export default function BlocklySection({
     }
   };
 
-  const emitWorkspaceCode = (workspace) => {
-    const nextCode = generateMaixcam2Python(workspace);
+  const emitWorkspaceCode = async (workspace) => {
+    const nextCode = await generateMaixcam2Python(workspace, language);
     onCodeChangeRef.current?.(nextCode);
   };
 
-  const loadStarterProgram = (workspace) => {
-    workspace.clear();
-    Blockly.serialization.workspaces.load(
-      createStarterWorkspaceState(language),
-      workspace
-    );
-    emitWorkspaceCode(workspace);
-    requestAnimationFrame(() => resetWorkspaceView(workspace));
-  };
-
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return undefined;
 
-    applyMaixBlockLocale(language);
-    const toolbox = getMaixcam2Toolbox(language);
-    if (import.meta.env.DEV) {
-      const definitionScan = scanMaixcam2ToolboxDefinitions();
+    let disposed = false;
+    let cleanup = () => {};
+
+    const initializeEditor = async () => {
+      applyMaixBlockLocale(language);
+      let savedState = readLocalWorkspaceState();
       if (
-        definitionScan.missingBlocks.length ||
-        definitionScan.missingGenerators.length
+        readWorkspaceStorageMode() === 'indexeddb' ||
+        !savedState
       ) {
-        console.error('[cocopi2 Block Kit] missing definitions', definitionScan);
+        savedState = await loadIndexedWorkspaceState();
       }
-    }
-    containerRef.current.innerHTML = '';
-    const compactViewport = containerRef.current.clientWidth < 640;
-    const workspace = Blockly.inject(containerRef.current, {
-      toolbox,
-      theme: MAIX_THEME,
-      renderer: 'zelos',
-      sounds: false,
-      comments: false,
-      collapse: false,
-      trashcan: true,
-      maxInstances: { maix_on_start: 1 },
-      move: {
-        scrollbars: false,
-        drag: true,
-        wheel: false
-      },
-      grid: {
-        spacing: 24,
-        length: 3,
-        colour: '#dce5f1',
-        snap: true
-      },
-      zoom: {
-        controls: true,
-        wheel: false,
-        startScale: compactViewport ? 0.6 : 0.82,
-        maxScale: compactViewport ? 1.1 : 1.25,
-        minScale: compactViewport ? 0.35 : 0.5,
-        scaleSpeed: 1.1
-      },
-      media: `${import.meta.env.BASE_URL}blockly-media/`
-    });
-    blocklyWorkspaceRef.current = workspace;
-    constrainTrashFlyout(workspace);
-    if (import.meta.env.DEV) {
-      window.__COCOPI_BLOCKLY_WORKSPACE__ = workspace;
-    }
+      if (disposed) return;
 
-    const localWorkspace = readLocalWorkspaceState();
-    const needsIndexedHydration =
-      readWorkspaceStorageMode() === 'indexeddb' || !localWorkspace;
-    let hydrationCancelled = false;
-    let canPersist = !needsIndexedHydration;
-    try {
-      Blockly.serialization.workspaces.load(
-        localWorkspace || createStarterWorkspaceState(language),
-        workspace
+      const initialState = localizeStarterTextState(
+        savedState || createEmptyWorkspaceState(),
+        language
       );
-    } catch (_) {
-      Blockly.serialization.workspaces.load(
-        createStarterWorkspaceState(language),
-        workspace
-      );
-    }
+      const initialBlockTypes = collectSerializedBlockTypes(initialState);
+      await initializeMaixcam2Kit(language, {
+        blockTypes: initialBlockTypes
+      });
+      if (disposed) return;
+      const toolbox = await getMaixcam2Toolbox(language);
+      if (disposed) return;
 
-    if (workspaceApiRef) {
-      workspaceApiRef.current = {
-        getXml() {
-          const dom = Blockly.Xml.workspaceToDom(workspace);
-          return Blockly.Xml.domToText(dom);
+      container.innerHTML = '';
+      const compactViewport = container.clientWidth < 640;
+      const workspace = Blockly.inject(container, {
+        toolbox,
+        theme: MAIX_THEME,
+        renderer: 'zelos',
+        sounds: false,
+        comments: false,
+        collapse: false,
+        trashcan: true,
+        maxInstances: { maix_on_start: 1 },
+        move: {
+          scrollbars: true,
+          drag: true,
+          wheel: true
         },
-        importXml(xmlText) {
-          const dom = Blockly.utils.xml.textToDom(xmlText);
-          const validationWorkspace = new Blockly.Workspace();
-          let blockCount = 0;
-          try {
-            Blockly.Xml.domToWorkspace(dom, validationWorkspace);
-            blockCount = validationWorkspace.getAllBlocks(false).length;
-          } finally {
-            validationWorkspace.dispose();
-          }
-          if (blockCount === 0) {
-            throw new Error('XML 中没有可导入的积木');
-          }
-          const backup = Blockly.serialization.workspaces.save(workspace);
-          workspace.hideChaff();
-          workspace.clear();
-          try {
-            Blockly.Xml.domToWorkspace(dom, workspace);
-          } catch (error) {
+        grid: {
+          spacing: 24,
+          length: 3,
+          colour: '#dce5f1',
+          snap: true
+        },
+        zoom: {
+          controls: false,
+          wheel: false,
+          startScale: compactViewport ? 0.6 : 0.82,
+          maxScale: compactViewport ? 1.1 : 1.25,
+          minScale: compactViewport ? 0.35 : 0.5,
+          scaleSpeed: 1.1
+        },
+        media: `${import.meta.env.BASE_URL}blockly-media/`
+      });
+      blocklyWorkspaceRef.current = workspace;
+      constrainTrashFlyout(workspace);
+      if (import.meta.env.DEV) {
+        window.__COCOPI_BLOCKLY_WORKSPACE__ = workspace;
+      }
+
+      try {
+        Blockly.serialization.workspaces.load(initialState, workspace);
+      } catch (_) {
+        Blockly.serialization.workspaces.load(
+          createEmptyWorkspaceState(),
+          workspace
+        );
+      }
+
+      if (workspaceApiRef) {
+        workspaceApiRef.current = {
+          getXml() {
+            const dom = Blockly.Xml.workspaceToDom(workspace);
+            return Blockly.Xml.domToText(dom);
+          },
+          async importXml(xmlText) {
+            const xmlBlockTypes = collectXmlBlockTypes(xmlText);
+            await ensureMaixcam2BlocksForTypes(xmlBlockTypes, language);
+            if (disposed) return 0;
+            const dom = Blockly.utils.xml.textToDom(xmlText);
+            const validationWorkspace = new Blockly.Workspace();
+            let blockCount = 0;
+            try {
+              Blockly.Xml.domToWorkspace(dom, validationWorkspace);
+              blockCount = validationWorkspace.getAllBlocks(false).length;
+            } finally {
+              validationWorkspace.dispose();
+            }
+            if (blockCount === 0) {
+              throw new Error('XML 中没有可导入的积木');
+            }
+            const backup = Blockly.serialization.workspaces.save(workspace);
+            workspace.hideChaff();
             workspace.clear();
-            Blockly.serialization.workspaces.load(backup, workspace);
-            throw error;
+            try {
+              Blockly.Xml.domToWorkspace(dom, workspace);
+            } catch (error) {
+              workspace.clear();
+              Blockly.serialization.workspaces.load(backup, workspace);
+              throw error;
+            }
+            workspace.clearUndo();
+            workspace.trashcan?.emptyContents();
+            workspace.cleanUp();
+            await emitWorkspaceCode(workspace);
+            setMode('blocks');
+            setActiveCategory(-1);
+            requestAnimationFrame(() => resetWorkspaceView(workspace));
+            return blockCount;
           }
-          workspace.clearUndo();
-          workspace.trashcan?.emptyContents();
-          workspace.cleanUp();
-          emitWorkspaceCode(workspace);
-          setMode('blocks');
-          setActiveCategory(-1);
-          requestAnimationFrame(() => resetWorkspaceView(workspace));
-          return blockCount;
+        };
+      }
+
+      void emitWorkspaceCode(workspace).catch((error) => {
+        if (!disposed) {
+          setOperationError(error?.message || '积木代码生成失败');
+        }
+      });
+      requestAnimationFrame(() => resetWorkspaceView(workspace));
+
+      const persistWorkspace = async (showError = true) => {
+        const result = await saveWorkspaceState(
+          Blockly.serialization.workspaces.save(workspace)
+        );
+        if (disposed) return;
+        if (!result.ok && showError) {
+          setWorkspaceSaveError(result.error?.message || '保存失败');
+        } else if (result.ok) {
+          setWorkspaceSaveError('');
         }
       };
-    }
-
-    emitWorkspaceCode(workspace);
-    requestAnimationFrame(() => resetWorkspaceView(workspace));
-
-    if (needsIndexedHydration) {
-      loadIndexedWorkspaceState()
-        .then((savedState) => {
-          if (hydrationCancelled) return;
-          if (savedState) {
-            workspace.clear();
-            Blockly.serialization.workspaces.load(savedState, workspace);
-            emitWorkspaceCode(workspace);
-            requestAnimationFrame(() => resetWorkspaceView(workspace));
-          }
-        })
-        .catch((error) => {
-          if (!hydrationCancelled) {
-            setWorkspaceSaveError(error?.message || '草稿恢复失败');
-          }
-        })
-        .finally(() => {
-          if (hydrationCancelled) return;
-          canPersist = true;
-        });
-    }
-
-    const persistWorkspace = async (showError = true) => {
-      const result = await saveWorkspaceState(
-        Blockly.serialization.workspaces.save(workspace)
-      );
-      if (hydrationCancelled) return;
-      if (!result.ok && showError) {
-        setWorkspaceSaveError(result.error?.message || '保存失败');
-      } else if (result.ok) {
-        setWorkspaceSaveError('');
-      }
-    };
-    const schedulePersist = () => {
-      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = setTimeout(() => {
+      const schedulePersist = () => {
+        if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = setTimeout(() => {
+          persistTimerRef.current = null;
+          void persistWorkspace();
+        }, 800);
+      };
+      const flushPersist = () => {
+        if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
         persistTimerRef.current = null;
-        persistWorkspace();
-      }, 800);
-    };
-    const flushPersist = () => {
-      if (!canPersist) return;
-      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-      persistWorkspace(false);
-    };
+        void persistWorkspace(false);
+      };
 
-    const refreshCode = (event) => {
-      if (event?.isUiEvent) return;
-      const type = event?.type || '';
-      const shouldRefresh =
-        ['create', 'delete', 'change', 'move'].includes(type) ||
-        type.startsWith('var_');
-      if (!shouldRefresh) return;
-      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-      refreshTimerRef.current = setTimeout(() => emitWorkspaceCode(workspace), 120);
-      if (canPersist) {
+      const refreshCode = (event) => {
+        if (event?.isUiEvent) return;
+        const type = event?.type || '';
+        const shouldRefresh =
+          ['create', 'delete', 'change', 'move'].includes(type) ||
+          type.startsWith('var_');
+        if (!shouldRefresh) return;
+        if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = setTimeout(() => {
+          void emitWorkspaceCode(workspace).catch((error) => {
+            if (!disposed) {
+              setOperationError(error?.message || '积木代码生成失败');
+            }
+          });
+        }, 120);
         schedulePersist();
-      }
-    };
-    workspace.addChangeListener(refreshCode);
+      };
+      const loadSelectedCategory = async (event) => {
+        if (event?.type !== Blockly.Events.TOOLBOX_ITEM_SELECT) return;
+        const categoryId =
+          event.toolboxItemId || event.newItemId || event.newItem?.id;
+        if (!categoryId) return;
+        try {
+          await ensureMaixcam2Categories([categoryId], language);
+          if (disposed) return;
+          const selectedId =
+            workspace.getToolbox()?.getSelectedItem()?.getId();
+          if (selectedId === categoryId) {
+            workspace.getToolbox()?.refreshSelection();
+            setOperationError('');
+          }
+        } catch (error) {
+          if (!disposed) {
+            setOperationError(error?.message || '积木分类加载失败');
+          }
+        }
+      };
+      workspace.addChangeListener(refreshCode);
+      workspace.addChangeListener(loadSelectedCategory);
 
-    const resizeObserver = new ResizeObserver(() => Blockly.svgResize(workspace));
-    resizeObserver.observe(containerRef.current.parentElement);
+      const resizeObserver = new ResizeObserver(() => Blockly.svgResize(workspace));
+      resizeObserver.observe(container.parentElement);
 
-    let panState = null;
-    const handleWheel = (event) => {
-      if (event.target instanceof Element && event.target.closest('.blocklyFlyout')) {
-        return;
-      }
-      event.preventDefault();
-      const multiplier =
-        event.deltaMode === WheelEvent.DOM_DELTA_LINE
-          ? 16
-          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-            ? 100
-            : 1;
-      workspace.scroll(
-        workspace.scrollX - event.deltaX * multiplier,
-        workspace.scrollY - event.deltaY * multiplier
-      );
-    };
-    const handlePointerDown = (event) => {
-      if (event.button !== 0 || !(event.target instanceof Element)) return;
-      const target = event.target;
-      if (!target.closest('.blocklySvg')) return;
-      if (target.closest('.blocklyTrash')) {
+      let panState = null;
+      const handlePointerDown = (event) => {
+        if (event.button !== 0 || !(event.target instanceof Element)) return;
+        const target = event.target;
+        const categoryElement = target.closest('.blocklyToolboxCategory');
+        if (categoryElement) {
+          const label =
+            categoryElement
+              .querySelector('.blocklyToolboxCategoryLabel')
+              ?.textContent?.trim() || categoryElement.textContent?.trim();
+          const category = categories.find((item) => item.name === label);
+          if (!category) return;
+
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const selectionId = ++categorySelectionRef.current;
+          ensureMaixcam2Categories([category.id], language)
+            .then(() => {
+              if (
+                disposed ||
+                selectionId !== categorySelectionRef.current
+              ) {
+                return;
+              }
+              const toolbox = workspace.getToolbox();
+              const categoryItem = toolbox?.getToolboxItemById(category.id);
+              if (categoryItem) {
+                toolbox.setSelectedItem(categoryItem);
+                setOperationError('');
+              }
+            })
+            .catch((error) => {
+              if (
+                !disposed &&
+                selectionId === categorySelectionRef.current
+              ) {
+                setOperationError(
+                  error?.message || '积木分类加载失败'
+                );
+              }
+            });
+          return;
+        }
+        if (!target.closest('.blocklySvg')) return;
+        if (target.closest('.blocklyTrash')) {
+          workspace.getToolbox()?.clearSelection();
+          setActiveCategory(-1);
+          return;
+        }
+        if (
+          target.closest(
+            '.blocklyFlyout, .blocklyToolboxDiv, .blocklyZoom, .blocklyScrollbar'
+          )
+        ) {
+          return;
+        }
+
+        workspace.hideChaff();
         workspace.getToolbox()?.clearSelection();
         setActiveCategory(-1);
-        return;
-      }
-      if (
-        target.closest(
-          '.blocklyFlyout, .blocklyToolboxDiv, .blocklyZoom, .blocklyScrollbar'
-        )
-      ) {
-        return;
-      }
 
-      workspace.hideChaff();
-      workspace.getToolbox()?.clearSelection();
-      setActiveCategory(-1);
-
-      if (target.closest('.blocklyBlockCanvas, .blocklyBubbleCanvas')) return;
-      panState = {
-        pointerId: event.pointerId,
-        clientX: event.clientX,
-        clientY: event.clientY,
-        scrollX: workspace.scrollX,
-        scrollY: workspace.scrollY
+        if (target.closest('.blocklyBlockCanvas, .blocklyBubbleCanvas')) return;
+        panState = {
+          pointerId: event.pointerId,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          scrollX: workspace.scrollX,
+          scrollY: workspace.scrollY
+        };
+        event.preventDefault();
+        event.stopPropagation();
       };
-      event.preventDefault();
-      event.stopPropagation();
+      const handlePointerMove = (event) => {
+        if (!panState || event.pointerId !== panState.pointerId) return;
+        workspace.scroll(
+          panState.scrollX + (event.clientX - panState.clientX),
+          panState.scrollY + (event.clientY - panState.clientY)
+        );
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      const handlePointerUp = (event) => {
+        if (!panState || event.pointerId !== panState.pointerId) return;
+        panState = null;
+      };
+      let blockDrag = null;
+      const getBlockDeleteTarget = (x, y) => {
+        const element = document.elementFromPoint(x, y);
+        if (!(element instanceof Element)) return '';
+        if (
+          element.closest(
+            '[data-blockly-delete-target="trash"]'
+          )
+        ) {
+          return 'trash';
+        }
+        if (element.closest('[data-blockly-toolbox="true"]')) {
+          return 'toolbox';
+        }
+        return '';
+      };
+      const handleBlockDragStart = (event) => {
+        if (event.button !== 0 || !(event.target instanceof Element)) return;
+        const blockElement = event.target.closest('.blocklyDraggable');
+        if (!blockElement) return;
+        blockDrag = {
+          blockId: blockElement.getAttribute('data-id') || '',
+          startX: event.clientX,
+          startY: event.clientY,
+          moved: false
+        };
+      };
+      const handleBlockDragMove = (event) => {
+        if (!blockDrag) return;
+        if (
+          !blockDrag.moved &&
+          Math.hypot(
+            event.clientX - blockDrag.startX,
+            event.clientY - blockDrag.startY
+          ) > 6
+        ) {
+          blockDrag.moved = true;
+        }
+        if (!blockDrag.moved) return;
+        const target = getBlockDeleteTarget(event.clientX, event.clientY);
+        setDeleteDropTarget((current) =>
+          current === target ? current : target
+        );
+      };
+      const handleBlockDragEnd = (event) => {
+        if (!blockDrag) return;
+        const draggedBlock = blockDrag;
+        blockDrag = null;
+        const target = draggedBlock.moved
+          ? getBlockDeleteTarget(event.clientX, event.clientY)
+          : '';
+        setDeleteDropTarget('');
+        if (!target || !draggedBlock.blockId) return;
+        requestAnimationFrame(() => {
+          const block = workspace.getBlockById(draggedBlock.blockId);
+          if (!block) return;
+          block.dispose(true);
+          setOperationError('');
+        });
+      };
+      const handleBlockDragCancel = () => {
+        blockDrag = null;
+        setDeleteDropTarget('');
+      };
+      container.addEventListener('pointerdown', handleBlockDragStart, true);
+      container.addEventListener('pointerdown', handlePointerDown, true);
+      window.addEventListener('pointermove', handlePointerMove, true);
+      window.addEventListener('pointermove', handleBlockDragMove, true);
+      window.addEventListener('pointerup', handlePointerUp, true);
+      window.addEventListener('pointerup', handleBlockDragEnd, true);
+      window.addEventListener('pointercancel', handlePointerUp, true);
+      window.addEventListener('pointercancel', handleBlockDragCancel, true);
+      window.addEventListener('pagehide', flushPersist);
+
+      cleanup = () => {
+        categorySelectionRef.current += 1;
+        if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+        if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+        if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+        void persistWorkspace(false);
+        container.removeEventListener('pointerdown', handleBlockDragStart, true);
+        container.removeEventListener('pointerdown', handlePointerDown, true);
+        window.removeEventListener('pointermove', handlePointerMove, true);
+        window.removeEventListener('pointermove', handleBlockDragMove, true);
+        window.removeEventListener('pointerup', handlePointerUp, true);
+        window.removeEventListener('pointerup', handleBlockDragEnd, true);
+        window.removeEventListener('pointercancel', handlePointerUp, true);
+        window.removeEventListener('pointercancel', handleBlockDragCancel, true);
+        window.removeEventListener('pagehide', flushPersist);
+        resizeObserver.disconnect();
+        workspace.removeChangeListener(refreshCode);
+        workspace.removeChangeListener(loadSelectedCategory);
+        workspace.dispose();
+        blocklyWorkspaceRef.current = null;
+        if (workspaceApiRef?.current) workspaceApiRef.current = null;
+        if (import.meta.env.DEV) {
+          delete window.__COCOPI_BLOCKLY_WORKSPACE__;
+        }
+      };
     };
-    const handlePointerMove = (event) => {
-      if (!panState || event.pointerId !== panState.pointerId) return;
-      workspace.scroll(
-        panState.scrollX + (event.clientX - panState.clientX),
-        panState.scrollY + (event.clientY - panState.clientY)
-      );
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    const handlePointerUp = (event) => {
-      if (!panState || event.pointerId !== panState.pointerId) return;
-      panState = null;
-    };
-    containerRef.current.addEventListener('wheel', handleWheel, {
-      capture: true,
-      passive: false
+
+    initializeEditor().catch((error) => {
+      if (!disposed) {
+        setOperationError(error?.message || '积木编辑器加载失败');
+      }
     });
-    containerRef.current.addEventListener('pointerdown', handlePointerDown, true);
-    window.addEventListener('pointermove', handlePointerMove, true);
-    window.addEventListener('pointerup', handlePointerUp, true);
-    window.addEventListener('pointercancel', handlePointerUp, true);
-    window.addEventListener('pagehide', flushPersist);
 
     return () => {
-      hydrationCancelled = true;
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-      if (canPersist) persistWorkspace(false);
-      containerRef.current?.removeEventListener('wheel', handleWheel, true);
-      containerRef.current?.removeEventListener(
-        'pointerdown',
-        handlePointerDown,
-        true
-      );
-      window.removeEventListener('pointermove', handlePointerMove, true);
-      window.removeEventListener('pointerup', handlePointerUp, true);
-      window.removeEventListener('pointercancel', handlePointerUp, true);
-      window.removeEventListener('pagehide', flushPersist);
-      resizeObserver.disconnect();
-      workspace.removeChangeListener(refreshCode);
-      workspace.dispose();
-      blocklyWorkspaceRef.current = null;
-      if (workspaceApiRef?.current) workspaceApiRef.current = null;
-      if (import.meta.env.DEV) {
-        delete window.__COCOPI_BLOCKLY_WORKSPACE__;
-      }
+      disposed = true;
+      cleanup();
     };
   }, [language]);
-
-  const handleClearWorkspace = () => {
-    const workspace = blocklyWorkspaceRef.current;
-    if (!workspace) return;
-    workspace.hideChaff();
-    workspace.clear();
-    workspace.clearUndo();
-    workspace.trashcan?.emptyContents();
-    emitWorkspaceCode(workspace);
-    setActiveCategory(-1);
-    requestAnimationFrame(() => resetWorkspaceView(workspace));
-  };
 
   const handleCopy = () => {
     navigator.clipboard
@@ -677,7 +857,7 @@ export default function BlocklySection({
         'application/xml;charset=utf-8'
       );
     } catch (error) {
-      setWorkspaceSaveError(error.message || 'XML 下载失败');
+      setOperationError(error.message || 'XML 下载失败');
     }
   };
 
@@ -690,14 +870,53 @@ export default function BlocklySection({
         'text/x-python;charset=utf-8'
       );
     } catch (error) {
-      setWorkspaceSaveError(error.message || 'Python 下载失败');
+      setOperationError(error.message || 'Python 下载失败');
     }
   };
 
-  const handleCategoryClick = (index) => {
+  const handleScreenshot = async () => {
+    const workspace = blocklyWorkspaceRef.current;
+    if (!workspace) {
+      setOperationError('积木工作区尚未就绪');
+      return;
+    }
+    try {
+      const blob = await captureBlocklyPng(workspace);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = projectFilename('png');
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setOperationError('');
+    } catch (error) {
+      setOperationError(error?.message || '积木截图失败');
+    }
+  };
+
+  const handleCategoryClick = async (index) => {
+    const selectionId = ++categorySelectionRef.current;
     setMode('blocks');
     setActiveCategory(index);
-    blocklyWorkspaceRef.current?.getToolbox()?.selectItemByPosition(index);
+    const allCategories = categories.flatMap((category) => [
+      category,
+      ...(category.children || [])
+    ]);
+    const category = allCategories.find((item) => item.index === index);
+    try {
+      if (category) {
+        await ensureMaixcam2Categories([category.id], language);
+      }
+      if (selectionId !== categorySelectionRef.current) return;
+      blocklyWorkspaceRef.current?.getToolbox()?.selectItemByPosition(index);
+      setOperationError('');
+    } catch (error) {
+      if (selectionId === categorySelectionRef.current) {
+        setOperationError(error?.message || '积木分类加载失败');
+      }
+    }
   };
 
   const handleGroupClick = (category) => {
@@ -705,6 +924,7 @@ export default function BlocklySection({
       handleCategoryClick(category.index);
       return;
     }
+    categorySelectionRef.current += 1;
     setMode('blocks');
     setExpandedCategoryId((current) =>
       current === category.id ? '' : category.id
@@ -714,6 +934,7 @@ export default function BlocklySection({
   const handleModeChange = (nextMode) => {
     setMode(nextMode);
     if (nextMode === 'ai') {
+      categorySelectionRef.current += 1;
       blocklyWorkspaceRef.current?.getToolbox()?.clearSelection();
       blocklyWorkspaceRef.current?.hideChaff();
     } else {
@@ -823,6 +1044,10 @@ export default function BlocklySection({
     const workspace = blocklyWorkspaceRef.current;
     if (!workspace) throw new Error('积木工作区尚未初始化');
     const xmlText = await loadMaixcam2Sample(filename);
+    await ensureMaixcam2BlocksForTypes(
+      collectXmlBlockTypes(xmlText),
+      language
+    );
     const dom = Blockly.utils.xml.textToDom(xmlText);
     workspace.clear();
     Blockly.Xml.domToWorkspace(dom, workspace);
@@ -831,7 +1056,7 @@ export default function BlocklySection({
       throw new Error(`样例「${title}」没有加载出任何积木`);
     }
     workspace.cleanUp();
-    emitWorkspaceCode(workspace);
+    await emitWorkspaceCode(workspace);
     requestAnimationFrame(() => resetWorkspaceView(workspace));
     setMode('blocks');
   };
@@ -848,7 +1073,14 @@ export default function BlocklySection({
           '--blockly-right-width': `${rightWidth}px`
         }}
       >
-        <Panel className="blockly-left-order flex min-h-0 flex-col !p-0">
+        <Panel
+          className={cx(
+            'blockly-left-order flex min-h-0 flex-col !p-0 transition-shadow',
+            deleteDropTarget === 'toolbox' &&
+              'ring-2 ring-danger/40 ring-inset'
+          )}
+          data-blockly-toolbox="true"
+        >
           <div className="border-b border-line px-2 py-2.5">
             <div className="flex items-center justify-between gap-1.5">
               <span className="whitespace-nowrap text-[12px] font-semibold text-ink">
@@ -994,12 +1226,12 @@ export default function BlocklySection({
           className="blockly-editor-card blockly-editor-order overflow-hidden rounded-[var(--radius-box)] border border-line bg-surface"
           style={{ '--blockly-console-height': `${consoleHeight}px` }}
         >
-          <div className="flex min-h-12 items-center gap-5 border-b border-line px-3.5">
+          <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3.5 py-1 sm:gap-x-5">
             <button
               type="button"
               onClick={() => handleModeChange('blocks')}
               className={cx(
-                'relative inline-flex min-h-12 items-center gap-2 text-[13px] font-bold transition-colors',
+                'relative inline-flex min-h-8 shrink-0 items-center gap-2 whitespace-nowrap text-[13px] font-bold transition-colors sm:min-h-12',
                 mode === 'blocks'
                   ? 'text-accent after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent'
                   : 'text-ink-dim hover:text-ink'
@@ -1012,7 +1244,7 @@ export default function BlocklySection({
               type="button"
               onClick={() => handleModeChange('ai')}
               className={cx(
-                'relative inline-flex min-h-12 items-center gap-2 text-[13px] font-bold transition-colors',
+                'relative inline-flex min-h-8 shrink-0 items-center gap-2 whitespace-nowrap text-[13px] font-bold transition-colors sm:min-h-12',
                 mode === 'ai'
                   ? 'text-accent after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent'
                   : 'text-ink-dim hover:text-ink'
@@ -1022,9 +1254,17 @@ export default function BlocklySection({
               {t('blockly.modeAi')}
             </button>
             <div className="ml-auto flex items-center gap-1">
+              {operationError && (
+                <span
+                  className="mr-1 max-w-[180px] truncate text-[11px] font-medium text-danger"
+                  title={operationError}
+                >
+                  {t('blockly.operationFailed')}
+                </span>
+              )}
               {workspaceSaveError && (
                 <span
-                  className="mr-1 text-[11px] font-medium text-danger"
+                  className="mr-1 max-w-[140px] truncate text-[11px] font-medium text-danger"
                   title={workspaceSaveError}
                 >
                   {t('blockly.saveFailed')}
@@ -1038,31 +1278,6 @@ export default function BlocklySection({
                 title={t('blockly.downloadXml')}
               >
                 <Download aria-hidden="true" className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => blocklyWorkspaceRef.current?.undo(false)}
-                className="rounded-[6px] border border-line p-2 text-ink-soft hover:bg-surface-sunken"
-                aria-label={t('blockly.undo')}
-              >
-                <Undo2 aria-hidden="true" className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => blocklyWorkspaceRef.current?.undo(true)}
-                className="rounded-[6px] border border-line p-2 text-ink-soft hover:bg-surface-sunken"
-                aria-label={t('blockly.redo')}
-              >
-                <Redo2 aria-hidden="true" className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleClearWorkspace}
-                disabled={isProgramBusy}
-                className="rounded-[6px] border border-line p-2 text-ink-soft hover:bg-surface-sunken"
-                aria-label={t('blockly.reset')}
-              >
-                <Trash2 aria-hidden="true" className="h-4 w-4" />
               </button>
               <button
                 type="button"
@@ -1128,6 +1343,82 @@ export default function BlocklySection({
             onDrop={handleXmlDrop}
           >
             <div ref={containerRef} className="maix-blockly absolute inset-0" />
+            <div
+              className="blockly-control-rail"
+              role="group"
+              aria-label={t('blockly.workspaceControls')}
+            >
+              <button
+                type="button"
+                onClick={() => blocklyWorkspaceRef.current?.undo(false)}
+                className="blockly-rail-button"
+                aria-label={t('blockly.undo')}
+                title={t('blockly.undo')}
+              >
+                <Undo2 aria-hidden="true" className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => blocklyWorkspaceRef.current?.undo(true)}
+                className="blockly-rail-button"
+                aria-label={t('blockly.redo')}
+                title={t('blockly.redo')}
+              >
+                <Redo2 aria-hidden="true" className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleScreenshot}
+                className="blockly-rail-button"
+                aria-label={t('blockly.screenshot')}
+                title={t('blockly.screenshot')}
+              >
+                <Crop aria-hidden="true" className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => blocklyWorkspaceRef.current?.zoomCenter(1)}
+                className="blockly-rail-button"
+                aria-label={t('blockly.zoomIn')}
+                title={t('blockly.zoomIn')}
+              >
+                <ZoomIn aria-hidden="true" className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => blocklyWorkspaceRef.current?.zoomCenter(-1)}
+                className="blockly-rail-button"
+                aria-label={t('blockly.zoomOut')}
+                title={t('blockly.zoomOut')}
+              >
+                <ZoomOut aria-hidden="true" className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const workspace = blocklyWorkspaceRef.current;
+                  if (workspace) resetWorkspaceView(workspace);
+                }}
+                className="blockly-rail-button"
+                aria-label={t('blockly.resetView')}
+                title={t('blockly.resetView')}
+              >
+                <Crosshair aria-hidden="true" className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => blocklyWorkspaceRef.current?.trashcan?.click()}
+                data-blockly-delete-target="trash"
+                className={cx(
+                  'blockly-rail-button blockly-rail-button--danger',
+                  deleteDropTarget === 'trash' && 'is-drop-target'
+                )}
+                aria-label={t('blockly.recycleBin')}
+                title={t('blockly.recycleBin')}
+              >
+                <Trash2 aria-hidden="true" className="h-5 w-5" />
+              </button>
+            </div>
             {xmlDragActive && (
               <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-[10px] border-2 border-dashed border-accent bg-surface/95 p-6 text-center shadow-[0_12px_40px_rgba(22,44,80,0.18)]">
                 <div>
@@ -1165,9 +1456,6 @@ export default function BlocklySection({
                       placeholder={t('blockly.aiPromptPlaceholder')}
                       aria-label={t('blockly.aiPromptAria')}
                     />
-                    {!connected && (
-                      <Notice>{t('blockly.aiNeedsConnection')}</Notice>
-                    )}
                     <div className="flex flex-wrap gap-2">
                       {[
                         { label: 'blockly.quickFix', prompt: 'blockly.aiRepairPlaceholder' },
@@ -1218,7 +1506,7 @@ export default function BlocklySection({
                         <button
                           type="button"
                           onClick={() => onAiGenerate(false)}
-                          disabled={isGeneratingAi}
+                          disabled={isGeneratingAi || !connected}
                           className={buttonStyles.primary}
                         >
                           {isGeneratingAi ? (
@@ -1231,7 +1519,9 @@ export default function BlocklySection({
                         <button
                           type="button"
                           onClick={onAiGenerateAndRun}
-                          disabled={isGeneratingAi || isProgramBusy}
+                          disabled={
+                            isGeneratingAi || isProgramBusy || !connected
+                          }
                           className={cx(buttonStyles.base, 'border-ok-line bg-ok-soft text-ok')}
                         >
                           <Play aria-hidden="true" className="h-4 w-4 fill-current" />
@@ -1434,15 +1724,64 @@ export default function BlocklySection({
                 {connected ? t('blockly.connected') : t('blockly.disconnected')}
               </StatusPill>
             </div>
-            <div className="rounded-[var(--radius-control)] border border-line bg-surface-sunken px-3 py-2.5">
-              <p className="truncate text-[13px] font-semibold text-ink">
-                {connected ? deviceInfo?.portName || 'cocopi2' : 'cocopi2'}
-              </p>
-              <p className="mt-0.5 text-[11px] text-ink-dim">
-                {connected
-                  ? t('blockly.connectionHint')
-                  : t('blockly.connectFirst')}
-              </p>
+            <div className="grid grid-cols-4 gap-1.5">
+              <button
+                type="button"
+                onClick={onUploadCode}
+                disabled={
+                  !connected ||
+                  isProgramBusy ||
+                  !String(code || '').trim()
+                }
+                title={t('actions.upload')}
+                className="inline-flex min-h-10 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface px-1 text-[11px] font-semibold text-ink-soft hover:bg-surface-sunken disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Upload aria-hidden="true" className="h-4 w-4" />
+                <span>
+                  {isUploading ? t('actions.uploading') : t('actions.upload')}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onRunCode}
+                disabled={
+                  !connected ||
+                  isProgramBusy ||
+                  !String(code || '').trim()
+                }
+                title={t('actions.run')}
+                className="inline-flex min-h-10 items-center justify-center gap-1 rounded-[var(--radius-control)] bg-accent px-1 text-[11px] font-semibold text-white hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Play aria-hidden="true" className="h-4 w-4 fill-current" />
+                <span>{t('actions.run')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onStopProgram}
+                disabled={!connected || isProgramBusy}
+                title={t('blockly.stop')}
+                className="inline-flex min-h-10 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-danger-line bg-danger-soft px-1 text-[11px] font-semibold text-danger hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <StopCircle aria-hidden="true" className="h-4 w-4" />
+                <span>{t('blockly.stop')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onRestartDevice}
+                disabled={!connected || isProgramBusy}
+                title={t('actions.restart')}
+                className="inline-flex min-h-10 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-warn-line bg-warn-soft px-1 text-[11px] font-semibold text-warn hover:bg-warn-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <RotateCw
+                  aria-hidden="true"
+                  className={cx('h-4 w-4', isRestarting && 'animate-spin')}
+                />
+                <span>
+                  {isRestarting
+                    ? t('actions.restarting')
+                    : t('actions.restart')}
+                </span>
+              </button>
             </div>
             <button
               type="button"

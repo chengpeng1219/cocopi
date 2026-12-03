@@ -9,6 +9,7 @@ import {
   RotateCw,
   StopCircle,
   Upload,
+  Usb,
   X
 } from 'lucide-react';
 import { YaWebAdbClient } from './lib/yaWebAdbClient.js';
@@ -29,6 +30,7 @@ import {
 } from './lib/debugLog.js';
 import { normalizeProductBrand } from './lib/brandText.js';
 import { validatePromptIntent } from './lib/aiPromptIntent.js';
+import { classifyAdbConnectionError } from './lib/connectionDiagnostics.js';
 import {
   parseDeploymentResult,
   parseStopResult,
@@ -36,7 +38,6 @@ import {
   parseNativeShellOutput,
   parseUploadProgramResult
 } from './lib/maixRuntime.js';
-import { MAIXPY_PROGRAMS } from './data/maixpyPrograms.js';
 import { generateLocalMaixPyFallback } from './data/maixpy.js';
 import OverviewSection from './components/OverviewSection.jsx';
 import QrModal from './components/QrModal.jsx';
@@ -79,6 +80,7 @@ export default function App() {
   const [connectionTab, setConnectionTab] = useState('usb');
   const [connStatus, setConnStatus] = useState('disconnected');
   const [connType, setConnType] = useState(null);
+  const [lastAdbIssue, setLastAdbIssue] = useState(null);
   const [deviceInfo, setDeviceInfo] = useState({
     portName: t('device.disconnected'),
     ip: '192.168.0.64',
@@ -102,10 +104,7 @@ export default function App() {
   const [deviceCwd, setDeviceCwd] = useState('/root');
 
   // 编程沙盒与 AI 编程状态
-  const [editableCode, setEditableCode] = useState(() =>
-    normalizeProductBrand(MAIXPY_PROGRAMS[0].python)
-  );
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [editableCode, setEditableCode] = useState('');
   const [programState, setProgramState] = useState('idle');
   const [isUploading, setIsUploading] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
@@ -178,15 +177,6 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [showQrModal]);
-
-  const registerTimer = (fn, delay) => {
-    const id = setTimeout(() => {
-      timersRef.current = timersRef.current.filter((t) => t !== id);
-      fn();
-    }, delay);
-    timersRef.current.push(id);
-    return id;
-  };
 
   const clearAllTimers = () => {
     timersRef.current.forEach((id) => clearTimeout(id));
@@ -286,6 +276,11 @@ export default function App() {
           adbClientRef.current = null;
           setConnStatus('disconnected');
           setConnType(null);
+          setLastAdbIssue(
+            classifyAdbConnectionError(
+              new Error('CocoPi USB ADB 连接已断开')
+            )
+          );
           setProgramState('idle');
           runningPidRef.current = null;
           appendLog('[ADB 有线] 设备连接已断开', 'error');
@@ -296,6 +291,7 @@ export default function App() {
       const info = await client.connect();
       setConnStatus('connected');
       setConnType('usb-webusb');
+      setLastAdbIssue(null);
       setProgramState('idle');
       runningPidRef.current = null;
       deviceCwdRef.current = '/root';
@@ -315,6 +311,7 @@ export default function App() {
       adbClientRef.current = null;
       setConnStatus('disconnected');
       setConnType(null);
+      setLastAdbIssue(classifyAdbConnectionError(err));
       setProgramState('idle');
       runningPidRef.current = null;
       appendLog(`[ADB 连接取消或失败] ${err.message}`, 'error');
@@ -787,9 +784,9 @@ export default function App() {
   // 7. AI 编程助手：按您的参考代码结构生成 MaixPy v4 程序
   // ==========================================
   const handleAiGenerateCode = async (autoRunAfterGen = false) => {
-    if (connStatus !== 'connected') {
-      appendLog('[AI 编程] 请先连接设备后再使用 AI 编程。', 'error');
-      return;
+    const shouldAutoRun = autoRunAfterGen && connStatus === 'connected';
+    if (autoRunAfterGen && !shouldAutoRun) {
+      appendLog('[AI 编程] 设备未连接，本次只生成并保存代码，不执行部署。', 'info');
     }
     const prompt = aiPrompt.trim();
     if (!prompt) {
@@ -803,6 +800,9 @@ export default function App() {
     let generatedPython = '';
 
     try {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('当前处于离线状态');
+      }
       const result = await requestMaixPyCode(prompt);
       generatedPython = result.code;
       const validation = result.validation || validateMaixPyCode(generatedPython);
@@ -827,7 +827,7 @@ export default function App() {
 
       if (generatedPython) {
         setNormalizedCode(generatedPython);
-        if (autoRunAfterGen) {
+        if (shouldAutoRun) {
           await executeCodeOnDevice(generatedPython, 'user_latest_code.py');
         }
       }
@@ -835,7 +835,7 @@ export default function App() {
       appendLog(`[AI 接口提示，已使用内置模板生成] ${err.message}`, 'error');
       generatedPython = generateLocalMaixPyFallback(prompt);
       setNormalizedCode(generatedPython);
-      if (autoRunAfterGen) {
+      if (shouldAutoRun) {
         await executeCodeOnDevice(generatedPython, 'user_latest_code.py');
       }
     } finally {
@@ -899,18 +899,6 @@ export default function App() {
   // ==========================================
   // 8. 视图层
   // ==========================================
-  const copyCode = () => {
-    navigator.clipboard
-      ?.writeText(editableCode)
-      .then(() => {
-        setCopiedCode(true);
-        registerTimer(() => setCopiedCode(false), 2000);
-      })
-      .catch(() => {
-        appendLog('[复制失败] 浏览器拒绝了剪贴板访问，请手动选择代码复制。', 'error');
-      });
-  };
-
   const handleImportProject = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -924,7 +912,7 @@ export default function App() {
       const extension = file.name.split('.').pop()?.toLowerCase();
       if (extension === 'xml') {
         const blockCount =
-          blocklyWorkspaceApiRef.current?.importXml(text) || 0;
+          (await blocklyWorkspaceApiRef.current?.importXml(text)) || 0;
         appendLog(
           t('import.xmlSuccess', {
             filename: file.name,
@@ -1042,8 +1030,13 @@ export default function App() {
       <header className="z-40 shrink-0 border-b border-line/90 bg-surface/92 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-4 px-[10px]">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-accent text-white shadow-[0_5px_14px_rgba(37,99,235,0.22)]">
-              <Puzzle aria-hidden="true" className="h-[18px] w-[18px]" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+              <img
+                src={`${import.meta.env.BASE_URL}cocopi-logo.png`}
+                alt=""
+                draggable="false"
+                className="h-10 w-10 object-contain drop-shadow-[0_3px_8px_rgba(37,99,235,0.18)]"
+              />
             </span>
             <div className="min-w-0">
               <div className="flex items-baseline gap-2">
@@ -1088,53 +1081,6 @@ export default function App() {
             >
               <FileUp aria-hidden="true" className="h-4 w-4" />
               <span className="hidden xl:inline">{t('actions.import')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleUploadCode}
-              disabled={connStatus !== 'connected' || isProgramBusy || !editableCode.trim()}
-              title={t('actions.upload')}
-              className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[12px] font-semibold text-ink-soft hover:bg-surface-sunken disabled:cursor-not-allowed disabled:opacity-45 sm:inline-flex sm:px-3"
-            >
-              <Upload aria-hidden="true" className="h-4 w-4" />
-              <span className="hidden xl:inline">
-                {isUploading ? t('actions.uploading') : t('actions.upload')}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => executeCodeOnDevice(editableCode, 'user_latest_code.py')}
-              disabled={connStatus !== 'connected' || isProgramBusy || !editableCode.trim()}
-              title={t('actions.run')}
-              className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius-control)] bg-accent px-2.5 text-[12px] font-semibold text-white hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-45 md:inline-flex md:px-3.5"
-            >
-              <Play aria-hidden="true" className="h-4 w-4 fill-current" />
-              <span className="hidden xl:inline">{t('actions.run')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleStopDeviceProgram}
-              disabled={connStatus !== 'connected' || isProgramBusy}
-              title={t('blockly.stop')}
-              className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-danger-line bg-danger-soft px-2.5 text-[12px] font-semibold text-danger hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-45 md:inline-flex md:px-3"
-            >
-              <StopCircle aria-hidden="true" className="h-4 w-4" />
-              <span className="hidden xl:inline">{t('blockly.stop')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleRestartDevice}
-              disabled={connStatus !== 'connected' || isProgramBusy}
-              title={t('actions.restart')}
-              className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-warn-line bg-warn-soft px-2.5 text-[12px] font-semibold text-warn hover:bg-warn-hover disabled:cursor-not-allowed disabled:opacity-45 md:inline-flex md:px-3"
-            >
-              <RotateCw
-                aria-hidden="true"
-                className={cx('h-4 w-4', isRestarting && 'animate-spin')}
-              />
-              <span className="hidden xl:inline">
-                {isRestarting ? t('actions.restarting') : t('actions.restart')}
-              </span>
             </button>
             <label
               className="flex min-h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-ink-soft"
@@ -1201,6 +1147,17 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  setShowDeviceDrawer(true);
+                  setMobileNavOpen(false);
+                }}
+                className={buttonStyles.secondary}
+              >
+                <Usb aria-hidden="true" className="h-4 w-4" />
+                {t('drawer.title')}
+              </button>
+              <button
+                type="button"
                 onClick={handleUploadCode}
                 disabled={connStatus !== 'connected' || isProgramBusy || !editableCode.trim()}
                 className={buttonStyles.secondary}
@@ -1216,6 +1173,15 @@ export default function App() {
               >
                 <Play aria-hidden="true" className="h-4 w-4 fill-current" />
                 {t('actions.run')}
+              </button>
+              <button
+                type="button"
+                onClick={handleStopDeviceProgram}
+                disabled={connStatus !== 'connected' || isProgramBusy}
+                className={buttonStyles.dangerSoft}
+              >
+                <StopCircle aria-hidden="true" className="h-4 w-4" />
+                {t('blockly.stop')}
               </button>
               <button
                 type="button"
@@ -1288,8 +1254,15 @@ export default function App() {
               code={editableCode}
               onCodeChange={setNormalizedCode}
               connStatus={connStatus}
-              deviceInfo={deviceInfo}
               isProgramBusy={isProgramBusy}
+              isUploading={isUploading}
+              isRestarting={isRestarting}
+              onUploadCode={handleUploadCode}
+              onRunCode={() =>
+                executeCodeOnDevice(editableCode, 'user_latest_code.py')
+              }
+              onStopProgram={handleStopDeviceProgram}
+              onRestartDevice={handleRestartDevice}
               aiPrompt={aiPrompt}
               onAiPromptChange={setAiPrompt}
               onAiGenerate={handleAiGenerateCode}
@@ -1317,10 +1290,12 @@ export default function App() {
         open={showDeviceDrawer}
         onClose={() => setShowDeviceDrawer(false)}
         connStatus={connStatus}
+        connType={connType}
         deviceInfo={deviceInfo}
         connectionTab={connectionTab}
         onSelectConnectionTab={setConnectionTab}
         isSecureContext={isSecureContext}
+        adbIssue={lastAdbIssue}
         onAdbConnect={handleAdbWiredConnect}
         sshIpInput={sshIpInput}
         onSshIpChange={setSshIpInput}

@@ -263,19 +263,29 @@ def emit(payload):
     print(RESULT_MARKER + json.dumps(payload, ensure_ascii=False))
 
 
+def wait_until(predicate, timeout_seconds, interval_seconds=0.08):
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(interval_seconds)
+    return predicate()
+
+
 def python_executable():
     return shutil.which('python3') or shutil.which('python')
 
 
 def stop_launcher_daemon():
     subprocess.run(
-        ['systemctl', 'stop', 'launcher.service'],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False
-    )
-    subprocess.run(
-        ['systemctl', 'stop', 'llm-tokenizer.service', 'sensevoice.service'],
+        [
+            'systemctl',
+            'stop',
+            'launcher.service',
+            'llm-tokenizer.service',
+            'sensevoice.service'
+        ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=False
@@ -375,13 +385,13 @@ def stop_user_programs():
         signal_process(pid, signal.SIGTERM)
 
     if processes:
-        time.sleep(1.5)
+        wait_until(lambda: not user_processes(), 1.0)
 
     for pid, _ in user_processes():
         signal_process(pid, signal.SIGKILL)
 
     if processes:
-        time.sleep(1.0)
+        wait_until(lambda: not user_processes(), 0.6)
     return user_processes()
 
 
@@ -394,7 +404,7 @@ def stop_maixapp_apps():
             pass
 
     if processes:
-        time.sleep(0.5)
+        wait_until(lambda: not maixapp_resource_holders(), 0.5)
 
     for pid, _ in maixapp_resource_holders():
         try:
@@ -403,7 +413,7 @@ def stop_maixapp_apps():
             pass
 
     if processes:
-        time.sleep(0.2)
+        wait_until(lambda: not maixapp_resource_holders(), 0.4)
     return maixapp_resource_holders()
 
 
@@ -469,17 +479,13 @@ def release_display_resources():
     for pid, _ in holders:
         signal_process(pid, signal.SIGTERM)
     if holders:
-        time.sleep(1.0)
+        wait_until(lambda: not display_holder_processes(), 0.8)
 
     for pid, _ in display_holder_processes():
         signal_process(pid, signal.SIGKILL)
 
-    for _ in range(10):
-        remaining = display_holder_processes()
-        if not remaining:
-            return []
-        time.sleep(0.5)
-    return display_holder_processes()
+    released = wait_until(lambda: not display_holder_processes(), 1.0)
+    return [] if released else display_holder_processes()
 
 
 def read_log_tail(log_path, limit=2000):
@@ -554,10 +560,9 @@ def run():
             'processes': [process for _, process in remaining_display]
         }
 
-    if PREVIOUS_PID is not None:
-        time.sleep(2.0)
-    else:
-        time.sleep(0.5)
+    # Process and display holders were already polled until released. A short
+    # grace period is enough; avoid adding a fixed multi-second launch delay.
+    time.sleep(0.1)
 
     if USE_EXISTING_FILE:
         if not os.path.isfile(TARGET_PATH):
@@ -582,6 +587,7 @@ def run():
     with open(log_path, 'wb') as log_file:
         env = os.environ.copy()
         env['PYTHONUNBUFFERED'] = '1'
+        started_at = time.monotonic()
         process = subprocess.Popen(
             [python_cmd, '-u', TARGET_PATH],
             stdin=subprocess.DEVNULL,
@@ -593,10 +599,21 @@ def run():
             close_fds=True
         )
 
-    time.sleep(1.5)
+    output = ''
+    deadline = started_at + 0.6
+    while True:
+        exit_code = process.poll()
+        output = read_log_tail(log_path)
+        if (
+            exit_code is not None
+            or '[APP_READY]' in output
+            or time.monotonic() >= deadline
+        ):
+            break
+        time.sleep(0.05)
     exit_code = process.poll()
     running = exit_code is None
-    output = read_log_tail(log_path)
+    startup_ms = int((time.monotonic() - started_at) * 1000)
 
     if not running and exit_code == 0:
         return {
@@ -604,6 +621,7 @@ def run():
             'stage': 'completed',
             'running': False,
             'exit_code': exit_code,
+            'startup_ms': startup_ms,
             'target': TARGET_PATH,
             'output': output
         }
@@ -615,6 +633,7 @@ def run():
             'running': False,
             'error': '程序启动后立即退出',
             'exit_code': exit_code,
+            'startup_ms': startup_ms,
             'output': output,
             'target': TARGET_PATH
         }
@@ -624,6 +643,7 @@ def run():
         'stage': 'running',
         'running': True,
         'pid': process.pid,
+        'startup_ms': startup_ms,
         'target': TARGET_PATH,
         'output': output
     }

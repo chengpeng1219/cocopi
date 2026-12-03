@@ -24,10 +24,19 @@ let webUsbResetPending = false;
 let usbRebindWaitUntil = 0;
 let usbRebindNotBefore = 0;
 
-function withTimeout(promise, timeoutMs, message) {
+function createConnectionError(message, code) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function withTimeout(promise, timeoutMs, message, code) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    timer = setTimeout(
+      () => reject(createConnectionError(message, code)),
+      timeoutMs
+    );
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
@@ -136,12 +145,18 @@ export class YaWebAdbClient {
 
   async connect() {
     if (!('usb' in navigator)) {
-      throw new Error('当前浏览器不支持 WebUSB，请使用 Chrome 或 Edge');
+      throw createConnectionError(
+        '当前浏览器不支持 WebUSB，请使用 Chrome 或 Edge',
+        'webusb-unsupported'
+      );
     }
 
     const manager = AdbDaemonWebUsbDeviceManager.BROWSER;
     if (!manager) {
-      throw new Error('WebUSB 仅在 HTTPS 或 localhost 页面可用');
+      throw createConnectionError(
+        'WebUSB 仅在 HTTPS 或 localhost 页面可用',
+        'insecure-context'
+      );
     }
 
     let lastError = null;
@@ -190,7 +205,8 @@ export class YaWebAdbClient {
     connection = await withTimeout(
       device.connect(),
       USB_CONNECT_TIMEOUT_MS,
-      '连接设备 USB 接口超时，请重新插拔数据线后重试'
+      '连接设备 USB 接口超时，请重新插拔数据线后重试',
+      'usb-endpoint-timeout'
     );
     this.connection = connection;
     this.credentialStore =
@@ -202,7 +218,8 @@ export class YaWebAdbClient {
         credentialStore: this.credentialStore
       }),
       USB_AUTH_TIMEOUT_MS,
-      '设备 ADB 认证超时，请重新插拔数据线后重试'
+      '设备 ADB 认证超时，请重新插拔数据线后重试',
+      'adb-auth-timeout'
     );
 
     const adb = new Adb(transport);
@@ -231,8 +248,21 @@ export class YaWebAdbClient {
       error?.name === 'DeviceBusyError' ||
       String(error?.message || '').includes('already in used')
     ) {
-      return new Error(
-        'CocoPi 的 ADB 接口已被其他程序占用。请关闭 beta.v.cocorobo.cn 标签页、MaixVision、CocoBuddy 或本机 adb 服务后重试。'
+      return createConnectionError(
+        'CocoPi 的 ADB 接口已被其他程序占用。请关闭 beta.v.cocorobo.cn 标签页、MaixVision、CocoBuddy 或本机 adb 服务后重试。',
+        'device-busy'
+      );
+    }
+    if (error?.name === 'NotFoundError' || /No device selected/i.test(error?.message || '')) {
+      return createConnectionError(
+        error?.message || '未选择 CocoPi 设备',
+        'user-cancelled'
+      );
+    }
+    if (error?.name === 'NetworkError') {
+      return createConnectionError(
+        error?.message || 'USB 设备连接中断',
+        'usb-disconnected'
       );
     }
     return error;
@@ -241,6 +271,8 @@ export class YaWebAdbClient {
   isRecoverableConnectionError(error) {
     const message = String(error?.message || '');
     return (
+      error?.code === 'adb-auth-timeout' ||
+      error?.code === 'usb-endpoint-timeout' ||
       message.includes('ADB 认证超时') ||
       message.includes('USB 接口超时') ||
       error?.name === 'NetworkError'

@@ -79,3 +79,37 @@ test('debug log entries flush automatically to the server endpoint', async () =>
   delete globalThis.document;
   delete globalThis.fetch;
 });
+
+test('offline debug logs stay local until connectivity returns', async () => {
+  globalThis.localStorage = createMemoryStorage();
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'navigator'
+  );
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { onLine: false },
+    configurable: true
+  });
+  let requestCount = 0;
+  globalThis.fetch = async () => {
+    requestCount += 1;
+    return { ok: true, status: 200 };
+  };
+
+  clearDebugLogs();
+  recordDebugLog('离线日志', 'info');
+  await flushDebugLogs();
+  flushDebugLogStorage();
+
+  assert.equal(requestCount, 0);
+  assert.equal(getDebugLogEntries().at(-1).message, '离线日志');
+
+  clearDebugLogs();
+  delete globalThis.localStorage;
+  delete globalThis.fetch;
+  if (navigatorDescriptor) {
+    Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+  } else {
+    delete globalThis.navigator;
+  }
+});

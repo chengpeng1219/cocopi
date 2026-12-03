@@ -1,4 +1,15 @@
-import { AlertCircle, QrCode, Square, StopCircle, Usb, Wifi, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Activity,
+  AlertCircle,
+  QrCode,
+  Square,
+  StopCircle,
+  Usb,
+  Wifi,
+  X
+} from 'lucide-react';
+import ConnectionDiagnostics from './ConnectionDiagnostics.jsx';
 import {
   Field,
   Notice,
@@ -14,10 +25,12 @@ export default function DeviceDrawer({
   open,
   onClose,
   connStatus,
+  connType,
   deviceInfo,
   connectionTab,
   onSelectConnectionTab,
   isSecureContext,
+  adbIssue,
   onAdbConnect,
   sshIpInput,
   onSshIpChange,
@@ -29,6 +42,21 @@ export default function DeviceDrawer({
   onDisconnect
 }) {
   const { t } = useI18n();
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+
+  useEffect(() => {
+    if (!open) setShowDiagnostics(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!showDiagnostics) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setShowDiagnostics(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showDiagnostics]);
+
   if (!open) return null;
   const connected = connStatus === 'connected';
 
@@ -47,10 +75,21 @@ export default function DeviceDrawer({
         className="absolute right-0 top-0 flex h-full w-full max-w-[430px] flex-col border-l border-line bg-paper shadow-[-20px_0_50px_rgba(22,44,80,0.18)]"
       >
         <header className="flex min-h-16 items-center justify-between border-b border-line bg-surface px-5">
-          <div>
-            <h2 id="device-drawer-title" className="text-[18px] font-semibold text-ink">
-              {t('drawer.title')}
-            </h2>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 id="device-drawer-title" className="text-[18px] font-semibold text-ink">
+                {t('drawer.title')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowDiagnostics(true)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-line bg-surface text-ink-dim hover:border-accent-line hover:bg-accent-soft hover:text-accent"
+                aria-label={t('diagnostics.open')}
+                title={t('diagnostics.open')}
+              >
+                <Activity aria-hidden="true" className="h-3.5 w-3.5" />
+              </button>
+            </div>
             <p className="mt-0.5 text-[11px] text-ink-dim">
               {t('drawer.subtitle')}
             </p>
@@ -187,6 +226,31 @@ export default function DeviceDrawer({
           )}
         </div>
       </aside>
+      {showDiagnostics && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/45 p-3 backdrop-blur-[2px] sm:p-6"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowDiagnostics(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="connection-diagnostics-title"
+            className="max-h-[min(760px,90vh)] w-full max-w-[520px] overflow-y-auto rounded-[var(--radius-box)] border border-line bg-paper shadow-[0_20px_60px_rgba(22,44,80,0.24)]"
+          >
+            <ConnectionDiagnostics
+              connStatus={connStatus}
+              connType={connType}
+              isSecureContext={isSecureContext}
+              sshHost={sshIpInput}
+              adbIssue={adbIssue}
+              onClose={() => setShowDiagnostics(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

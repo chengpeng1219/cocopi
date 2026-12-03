@@ -1784,11 +1784,48 @@ console.warn( 'Scripts "build/three.js" and "build/three.min.js" are deprecated 
   var propAngle = 0, screenTimer = 0, statTimer = 0;
   var zoomPctEl = document.getElementById('zoom-pct');
   var lastZoomPct = 70;
+  var animationFrame = 0;
+  var simulationRunning = false;
+  var iframeVisible = true;
+
+  function canAnimate() {
+    return simulationRunning && iframeVisible && document.visibilityState !== 'hidden';
+  }
+
+  function scheduleAnimationFrame() {
+    if (!canAnimate() || animationFrame) return;
+    animationFrame = requestAnimationFrame(animate);
+  }
+
+  function setSimulationActive(nextActive) {
+    if (nextActive && !simulationRunning) {
+      simulationRunning = true;
+      clock.start();
+      scheduleAnimationFrame();
+      return;
+    }
+    if (!nextActive && simulationRunning) {
+      simulationRunning = false;
+      clock.stop();
+      if (animationFrame) {
+        cancelAnimationFrame(animationFrame);
+        animationFrame = 0;
+      }
+    }
+  }
+
+  function syncSimulationState() {
+    setSimulationActive(iframeVisible && document.visibilityState !== 'hidden');
+  }
 
   function animate() {
-    requestAnimationFrame(animate);
+    animationFrame = 0;
+    if (!canAnimate()) return;
+    // Schedule before running the frame so one rendering/state exception cannot
+    // permanently stop the simulation loop.
+    animationFrame = requestAnimationFrame(animate);
     var dt = Math.min(clock.getDelta(), 0.05);
-    var t = clock.elapsedTime;
+    var elapsed = clock.elapsedTime;
 
     // 硬件弹出/收回动画
     updatePops(dt);
@@ -1823,7 +1860,7 @@ console.warn( 'Scripts "build/three.js" and "build/three.min.js" are deprecated 
 
     // 实验：电机 PWM 斜坡往返
     if (ui.expRamp && state.power) {
-      state.motorSpeed = Math.round(220 * Math.sin(t * 1.1));
+      state.motorSpeed = Math.round(220 * Math.sin(elapsed * 1.1));
       if (sliderRefs.motor) { sliderRefs.motor.input.value = state.motorSpeed; sliderRefs.motor.out.textContent = state.motorSpeed; }
     }
     // 电机：斜坡加减速（参考站 ramp step 思想）
@@ -1858,7 +1895,7 @@ console.warn( 'Scripts "build/three.js" and "build/three.min.js" are deprecated 
       var speed = w.kind === 'motor' ? Math.abs(frac) * 0.9 + 0.1 : 0.25;
       w.dots.forEach(function (d, i) {
         if (!d.visible) return;
-        var u = (t * speed + w.phase + i / 3) % 1;
+        var u = (elapsed * speed + w.phase + i / 3) % 1;
         d.position.copy(w.curve.getPoint(u));
       });
     });
@@ -1904,7 +1941,24 @@ console.warn( 'Scripts "build/three.js" and "build/three.min.js" are deprecated 
   renderLeft();
   rebuildWires();
   drawScreen();
-  animate();
+  window.addEventListener('message', function (event) {
+    if (event.origin !== window.location.origin) return;
+    if (event.data && event.data.type === 'cocopi2-sim-visibility') {
+      iframeVisible = event.data.visible !== false;
+      syncSimulationState();
+    }
+  });
+  document.addEventListener('visibilitychange', syncSimulationState);
+  window.addEventListener('pagehide', function () {
+    setSimulationActive(false);
+  });
+  syncSimulationState();
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage(
+      { type: 'cocopi2-sim-ready' },
+      window.location.origin
+    );
+  }
   setTimeout(function () { toast('点击左侧硬件库中的电机 / 舵机，加入场景并自动接线'); }, 800);
 })();
 

@@ -62,9 +62,6 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes('maixcam2-block-kit') || id.includes('maixcam2Kit')) {
-              return 'maixcam2-kit';
-            }
             if (id.includes('/node_modules/blockly/')) return 'blockly';
             if (id.includes('/node_modules/three/')) return 'three';
             if (id.includes('/node_modules/@yume-chan/')) return 'webadb';
