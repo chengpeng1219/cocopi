@@ -95,6 +95,13 @@ AI_PROXY_HOST=127.0.0.1
 AI_PROXY_PORT=8787
 AI_TRUST_PROXY=1
 
+# 应用广场
+APP_SQUARE_ADMIN_TOKEN=替换为随机长令牌
+APP_SQUARE_DATABASE_URL=postgresql://user:password@host:5432/database
+# 本地文件模式可省略 APP_SQUARE_DATABASE_URL，数据默认写入 .data/app-square.json
+# APP_SQUARE_DATA_FILE=/opt/cocopi-portal/.data/app-square.json
+# APP_SQUARE_AUTO_APPROVE_SAFE=0
+
 # 无线 SSH 本次不配置时可以不填
 COCOPI_SSH_USER=root
 # COCOPI_SSH_PASSWORD=替换为设备密码
@@ -105,6 +112,17 @@ COCOPI_SSH_USER=root
 - 不要使用 `VITE_AI_API_KEY` 等前端变量保存密钥。
 - 修改 `.env.local` 后必须重启 `cocopi-portal` 服务。
 - `.env.local` 权限应为 `600`，不要提交到 Git 或重新打包进交付文件。
+- `APP_SQUARE_ADMIN_TOKEN` 应使用至少 32 字节随机值，例如 `openssl rand -hex 32`。
+- 正式公网部署建议使用 PostgreSQL；如果用自托管 JSON 文件模式，应定期备份 `.data/app-square.json`。
+
+应用广场管理员入口：
+
+```text
+https://cocopi.your-school.edu.cn/#square-admin
+```
+
+匿名用户不需要账号。所有新项目默认进入待审核队列，管理员批准后才会公开。Vercel 部署不能使用本地文件模式，必须配置 `APP_SQUARE_DATABASE_URL`。
+连接 PostgreSQL 后，服务端会在首次请求时自动创建 `app_square_projects` 表和索引；数据库账号需要具备建表权限。
 
 ## 5. 启动 Node.js 服务
 
@@ -258,6 +276,7 @@ sudo ufw status
 6. 配置正确的 AI 密钥后，AI 代码生成可用。
 7. 如测试有线设备，使用 Chrome 或 Edge，并通过 HTTPS 访问后连接 CocoPi。
 8. 无线 SSH 本次不作为验收项，除非部署服务器与设备处于可互通的私有网络。
+9. 匿名提交应用后进入待审核状态，管理员批准后可在 `#square` 查看和载入积木区。
 
 ## 10. 更新部署
 

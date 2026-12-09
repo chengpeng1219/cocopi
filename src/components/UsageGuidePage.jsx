@@ -22,6 +22,7 @@ import { HARDWARE_PARTS } from '../data/hardwareParts.js';
 import { localizeHardwarePart } from '../data/hardwarePartsI18n.js';
 import { USAGE_GUIDE_CONTENT } from '../data/usageGuideContent.js';
 import { useI18n } from '../lib/i18n.jsx';
+import DetailedUsageGuidePage from './DetailedUsageGuidePage.jsx';
 import HardwareViewCarousel from './HardwareViewCarousel.jsx';
 
 const CAPABILITY_ICONS = [Camera, Gamepad2, Mic2, Cpu];
@@ -42,7 +43,7 @@ const PART_IDS = [
 ];
 const WEBSITE_ICONS = [Usb, Blocks, Sparkles, Terminal, Play, CircleHelp];
 
-export default function UsageGuidePage({ onBack, onOpenStudio }) {
+function LocalizedUsageGuidePage({ onBack, onOpenStudio }) {
   const { language, t } = useI18n();
   const content = USAGE_GUIDE_CONTENT[language] || USAGE_GUIDE_CONTENT['zh-hans'];
   const introRef = useRef(null);
@@ -339,4 +340,12 @@ export default function UsageGuidePage({ onBack, onOpenStudio }) {
       </div>
     </div>
   );
+}
+
+export default function UsageGuidePage(props) {
+  const { language } = useI18n();
+  if (language === 'zh-hans') {
+    return <DetailedUsageGuidePage {...props} />;
+  }
+  return <LocalizedUsageGuidePage {...props} />;
 }

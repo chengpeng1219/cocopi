@@ -61,3 +61,32 @@ test('Vercel handler acknowledges disabled debug log storage', async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(JSON.parse(res.body).disabled, true);
 });
+
+test('Vercel App Square requires persistent database configuration', async () => {
+  const previousVercel = process.env.VERCEL;
+  const previousDatabase = process.env.APP_SQUARE_DATABASE_URL;
+  const previousDefaultDatabase = process.env.DATABASE_URL;
+  process.env.VERCEL = '1';
+  delete process.env.APP_SQUARE_DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    const req = createRequest('/api/app-square');
+    const res = createResponse();
+    await handleVercelRequest(req, res);
+    assert.equal(res.statusCode, 503);
+    assert.equal(
+      JSON.parse(res.body).code,
+      'APP_SQUARE_DATABASE_REQUIRED'
+    );
+  } finally {
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+    if (previousDatabase === undefined) {
+      delete process.env.APP_SQUARE_DATABASE_URL;
+    } else {
+      process.env.APP_SQUARE_DATABASE_URL = previousDatabase;
+    }
+    if (previousDefaultDatabase === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDefaultDatabase;
+  }
+});

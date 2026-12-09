@@ -11,6 +11,10 @@ import {
   buildUploadProgramScript,
   buildPortablePythonCommand
 } from './maixRuntime.js';
+import {
+  COCOPI_HW_TOTAL_MARKER,
+  parseHardwareTotalBytes
+} from './deviceCapabilities.js';
 
 const MAX_COMMAND_OUTPUT_BYTES = 2 * 1024 * 1024;
 const USB_CONNECT_TIMEOUT_MS = 12_000;
@@ -236,10 +240,24 @@ export class YaWebAdbClient {
     };
     adb.disconnected.then(handleDisconnect, handleDisconnect);
 
+    let hardwareTotalBytes = 0;
+    try {
+      const hardwareInfo = await this.runShellCommand(
+        `python3 -c "from maix import sys; ` +
+          `print('${COCOPI_HW_TOTAL_MARKER}', ` +
+          `int(sys.memory_info().get('hw_total', 0)))"`,
+        5_000
+      );
+      hardwareTotalBytes = parseHardwareTotalBytes(hardwareInfo);
+    } catch (_) {
+      // Capability detection is optional; unknown devices keep full features.
+    }
+
     return {
       name: device.name,
       serial: device.serial,
-      banner: adb.banner?.toString?.() || ''
+      banner: adb.banner?.toString?.() || '',
+      hardwareTotalBytes
     };
   }
 

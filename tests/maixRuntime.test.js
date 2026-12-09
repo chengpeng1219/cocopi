@@ -60,10 +60,35 @@ test('buildDeploymentScript enters development mode before starting code', () =>
   assert.match(script, /'systemctl',\s*'stop',\s*'launcher\.service'/);
   assert.match(script, /stdin=subprocess\.DEVNULL/);
   assert.match(script, /start_new_session=True/);
+  assert.match(
+    script,
+    /another cocopi2 program is already running/
+  );
+  assert.match(script, /LOCK_CONFLICT_EXIT_CODE = 75/);
+  assert.match(script, /MAX_LAUNCH_ATTEMPTS = 3/);
+  assert.match(script, /stage': 'already_running/);
+  assert.doesNotMatch(script, /本次启动已取消/);
   assert.match(script, /restore_launcher_service/);
   assert.match(script, /\/root\/user_latest_code\.py/);
   assert.match(script, /__COCOPI_DEPLOY_RESULT__/);
   assert.doesNotMatch(script, /display_refreshed=ok/);
+});
+
+test('buildDeploymentScript replaces a lock holder and retries the new program', () => {
+  const script = buildDeploymentScript(
+    'from maix import display\nprint("new program")\n',
+    'user_latest_code.py'
+  );
+
+  assert.match(script, /def launch_replacing_previous_program/);
+  assert.match(script, /for attempt in range\(1, MAX_LAUNCH_ATTEMPTS \+ 1\)/);
+  assert.match(script, /remaining_user = stop_user_programs\(\)/);
+  assert.match(script, /remaining_display = release_display_resources\(\)/);
+  assert.match(script, /launch = start_program\(python_cmd\)/);
+  assert.match(script, /'launch_attempts': attempt/);
+  assert.match(script, /'\/root\/event\.py'/);
+  assert.match(script, /'\/root\/cocopi_run\.py'/);
+  assert.match(script, /'\/tmp\/event'/);
 });
 
 test('buildDeploymentScript stops a previously tracked PID before launch', () => {
@@ -72,6 +97,9 @@ test('buildDeploymentScript stops a previously tracked PID before launch', () =>
   });
   assert.match(script, /PREVIOUS_PID = 321/);
   assert.match(script, /os\.killpg/);
+  assert.match(script, /'stage': 'stop_previous'/);
+  assert.match(script, /'running': True/);
+  assert.match(script, /'pid': remaining_user\[0\]\[0\]/);
 });
 
 test('buildDeploymentScript can run an existing device file', () => {
@@ -149,6 +177,8 @@ test('safe stop script waits for user processes before starting launcher', () =>
   assert.match(script, /signal\.SIGKILL/);
   assert.match(script, /wait_until_stopped/);
   assert.match(script, /'\/proc\/' \+ str\(pid\) \+ '\/cmdline'/);
+  assert.match(script, /holds_program_lock/);
+  assert.match(script, /cocopi2-user-program\.lock/);
   assert.doesNotMatch(script, /\['ps', 'w'\]/);
   assert.match(script, /systemctl', 'start', 'launcher\.service/);
   assert.doesNotMatch(script, /display_holder_processes/);

@@ -10,7 +10,8 @@ export async function requestMaixPyCode(
   prompt,
   { signal, previousCode = '', deviceError = '' } = {}
 ) {
-  const response = await fetch('/api/ai/chat', {
+  const apiUrl = `${import.meta.env.BASE_URL}api/ai/chat`;
+  const response = await fetch(apiUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json'

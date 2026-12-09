@@ -303,7 +303,7 @@ Blockly.Blocks.ai_lcd_XY = {
         this.setHelpUrl(Blockly.Msg.LOGIC_OPERATION_HELPURL);
         this.setTooltip(Blockly.Msg.ai_lcd_XY_TOOLTIP);
         this.setColour("#5bb2d6");
-        this.setOutput(!0, "Boolean");
+        this.setOutput(!0, "String");
         _input.appendField(Blockly.Msg.image_process_xy_x);
         this.appendValueInput("A").setCheck("Number");
         _input = this.appendDummyInput();
@@ -326,7 +326,7 @@ Blockly.Blocks.ai_lcd_WH = {
         this.setHelpUrl(Blockly.Msg.LOGIC_OPERATION_HELPURL);
         this.setTooltip(Blockly.Msg.ai_lcd_WH_TOOLTIP);
         this.setColour("#5bb2d6");
-        this.setOutput(!0, "Boolean");
+        this.setOutput(!0, "String");
         _input.appendField(Blockly.Msg.image_process_wh_width);
         this.appendValueInput("A").setCheck("Number");
         _input = this.appendDummyInput();

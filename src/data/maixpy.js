@@ -38,6 +38,12 @@ while True:
 【模板 2：摄像头采集预览标准结构】
 使用 \`cam = camera.Camera(640, 480)\`，循环内 \`img_cam = cam.read()\`，用 \`img_cam.draw_string(x, y, "text", scale=1.5, color=image.Color.from_rgb(r,g,b), thickness=1)\`，然后显示。
 
+【颜色对象规则】
+- \`image.Color.from_rgb(r, g, b)\` 的返回值已经是颜色对象，可以直接传给 \`color=\`。
+- 如果变量由 \`color_value = image.Color.from_rgb(...)\` 创建，后续必须写 \`color=color_value\`。
+- 禁止对颜色对象再次解包：\`image.Color.from_rgb(*color_value)\` 会抛出 TypeError。
+- 只有普通 RGB 元组才可以使用 \`image.Color.from_rgb(*(r, g, b))\`。
+
 【动态需求强制规则】
 - 只有用户明确要求“显示某段文字”时，才可以把文字本身画到屏幕。
 - 用户提到“实时时间 / 时钟 / time / clock”时，必须在 while True 中读取系统时间（time.localtime、time.strftime 或 datetime.now）并每帧重绘，不能只显示“实时时间”这几个字。

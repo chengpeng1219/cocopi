@@ -95,16 +95,37 @@ pwd
 
 ## cocopi2 图形化编程
 
-页面已接入从参考 CocoBlockly 项目迁移的 cocopi2 Block Kit，包含 16 个分类、354 个工具箱 block type 和 52 个设备样例。点击积木工具箱上方的“样例”可按屏幕、相机、麦克风、扬声器、传感器、图像处理、视频、AI 视觉、AI 听觉和 LLM 分类加载 XML。
+页面已接入从参考 CocoBlockly 项目迁移的 cocopi2 Block Kit，包含 19 个分类、453 个工具箱 block type 和 55 个设备样例。文件、串口、物联网和扩展模块分类已补齐参考项目中的缺失积木；基础硬件和人工智能新增项继续按二级分类展示。点击积木工具箱上方的“样例”可按屏幕、相机、麦克风、扬声器、传感器、蓝牙、图像处理、视频、AI 视觉、AI 听觉和 LLM 分类加载 XML。
 
 迁移工具包位于 `maixcam2-block-kit/`，浏览器加载器位于 `src/lib/maixcam2Kit.js`。当前 npm Blockly 运行时不会被旧版压缩文件覆盖。
+
+创作台同时提供书包和 AI 代码转积木：
+
+- 顶部的书包按钮可以保存完整程序；任意积木的右键菜单可以保存积木及其子积木。
+- 书包使用 IndexedDB 持久化，浏览器不支持时回退到 localStorage。
+- AI 生成的 Python 会同步加载到 Blockly 工作区。变量、数学、比较、条件、`while`、函数定义/调用、相机取帧、画布、屏幕、绘图、延时和打印会优先转换为原生积木，只有工具箱没有对应能力的代码片段保存到 Python 自定义积木。
+- 转换时会吸收屏幕初始化积木已经负责的常量、字体和显示包装函数，避免 AI 模板中的重复代码再次生成一堆积木。
+- 原生积木已经生成的 `maix`、`os`、`base64`、`time` 等导入会被自动去重；仍被自定义代码实际使用的导入会保留。
+- 通用 `for ... in ...`、人脸检测及字段读取、`range` 计数循环、列表追加、随机数和多行函数调用也会转换为原生积木。
+- 自定义积木会保留原始 Python，避免 AI 代码在转换过程中丢失。
 
 生成的代码：
 
 - 使用 `camera.Camera()`、`display.Display()` 和 `touchscreen.TouchScreen()`。
+- “基础硬件 -> 蓝牙”提供 BLE 客户端和服务端积木。客户端负责扫描、连接、文本发送和通知接收；服务端负责广播 Nordic UART 服务、接收客户端写入并发送通知。设备端需要安装 `bleak` 和 `bless`（`pip install bleak bless`）。
 - 使用 `while not app.need_exit():`，不会生成不可退出的 `while True`。
 - 不访问 `/dev/fb*` 或其他 framebuffer 设备。
 - 可以直接通过当前 USB 或 SSH 连接运行。
+
+### 应用广场
+
+- 顶部导航新增“应用广场”，内置人脸检测、蓝牙通信、屏幕绘图、物体识别、传感器和语音识别示例。
+- 积木编辑器顶部新增匿名分享按钮，可把当前 Blockly 程序和 Python 代码发布到广场，不要求账号。
+- 广场支持搜索、分类筛选、详情查看、下载 XML/Python，以及直接载入积木编辑区继续修改。
+- 用户分享通过服务端保存。默认先做自动风险检查，再进入人工审核；批准后才公开。
+- 匿名作者获得本地管理凭证，可查询、删除自己的项目；管理员入口为 `#square-admin`，使用 `APP_SQUARE_ADMIN_TOKEN` 登录。
+- 自托管默认使用原子写入的 `.data/app-square.json`；配置 `APP_SQUARE_DATABASE_URL` 后使用 PostgreSQL。Vercel 部署必须配置 PostgreSQL。
+- 本地 Vite 开发服务器未配置环境变量时，审核令牌回退为 `cocopi-local-review`，仅用于本机开发。
 
 创作台顶部提供“添加设备、保存、上传、运行、重启”操作：
 

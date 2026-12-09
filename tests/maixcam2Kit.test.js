@@ -14,6 +14,98 @@ const samples = JSON.parse(
   fs.readFileSync(path.join(kitRoot, 'samples/index.json'), 'utf8')
 );
 
+const referenceToolboxAdditions = {
+  catFiles: [
+    'iot_system_run',
+    'iot_system_create_file',
+    'iot_system_open_file',
+    'iot_system_write_file',
+    'iot_system_close_file',
+    'iot_system_input_file',
+    'iot_system_delete_file'
+  ],
+  catSerialComm: [
+    'serial_write_data_coco',
+    'serial_write_data',
+    'serial_read_data_setup',
+    'serial_read_data_setup_arduino',
+    'serial_read_data_all',
+    'serial_read_data',
+    'serial_read_data_clear',
+    'serial_send_data_to_microbit',
+    'serial_send_data_to_control_panel',
+    'serial_send_data_to_arduino'
+  ],
+  catAI: [
+    'esp32_main_controller_io_from_digital_pin',
+    'esp32_main_controller_io_set_digital_pin',
+    'esp32_main_controller_io_set_analog_pin',
+    'esp32_main_controller_io_from_analog_pin',
+    'esp32_main_controller_motion_acceleration',
+    'esp32_main_controller_motion_tilt_angle',
+    'esp32_main_controller_motion_when_tilting_STATEMENT',
+    'ai_lcd_XY',
+    'ai_lcd_createnonecarvas',
+    'ai_system_off',
+    'ai_system_restart',
+    'ai_system_refresh',
+    'ai_system_volume',
+    'ai_system_thread',
+    'ai_system_thread_set_join',
+    'ai_system_thread_start',
+    'ai_system_set_queue',
+    'ai_system_get_queue'
+  ],
+  AI: [
+    'ai_model_edge_init',
+    'ai_model_edge_loading',
+    'ai_model_edge_result',
+    'Numpy_Neural_Network_init',
+    'Numpy_Neural_Network_LOading_test_train',
+    'Numpy_Neural_Network_numpy_isStart',
+    'Numpy_Neural_Network_setting_training_argument',
+    'Numpy_Neural_Network_numpy_loading_model',
+    'Numpy_Neural_Network_numpy_loading_model_fun',
+    'Numpy_Neural_Network_numpy_loading_model_result',
+    'Numpy_Neural_Network_numpy_clear'
+  ],
+  catIot: [
+    'esp32_main_controller_wifi_connect_internet',
+    'esp32_main_controller_get_wifi_connection_status',
+    'esp32_main_controller_wifi_get_info',
+    'esp32_main_controller_wifi_disconnect',
+    'esp32_main_controller_wifi_ntptime',
+    'v831_get_weather_init',
+    'v831_set_city_and_time_new',
+    'v831_get_weather_result',
+    'esp32_network_http_get',
+    'esp32_network_http_post',
+    'CocoRobo_get',
+    'esp32_network_http_get_data_from_local_server',
+    'esp32_network_http_server_setup',
+    'esp32_network_http_server_route',
+    'esp32_network_http_server_route_respond',
+    'cocopi_email_send',
+    'v831_service_cococloud',
+    'iot_service_cococloud_read',
+    'iot_service_cococloud_read_data'
+  ],
+  catExtensions: [
+    'esp32_main_controller_led_strip_setup',
+    'iot_led_matrix_color_picker',
+    'led_strip_color_rgb',
+    'esp32_main_controller_led_strip_set',
+    'led_strip_show_above',
+    'esp32_main_controller_set_buzzer_init',
+    'esp32_main_controller_set_buzzer',
+    'esp32_main_controller_turn_off_buzzer',
+    'esp32_main_controller_turn_off_buzzer_music',
+    'v831_room_water_temperature',
+    'v831_set_real_time_clock',
+    'v831_real_time_clock'
+  ]
+};
+
 test('MaixCAM2 kit contains every declared block and runtime file', () => {
   for (const filename of manifest.blockFiles) {
     assert.equal(
@@ -37,6 +129,15 @@ test('browser kit loads current language and block sources through lazy chunks',
   assert.match(source, /i18n\/zh-hans\.js\?raw/);
   assert.match(source, /BLOCK_SOURCE_LOADERS/);
   assert.match(source, /ensureMaixcam2Categories/);
+  assert.match(source, /\[0, 300, 900\]/);
+  assert.match(source, /COCOPI_SINGLETON_GUARD_MARKER/);
+  assert.match(source, /_cocopi_lock_fcntl\.flock/);
+  assert.match(source, /another cocopi2 program is already running/);
+  assert.match(source, /raise SystemExit\(75\)/);
+  assert.match(source, /catAiVision: \['ai', 'nn'\]/);
+  assert.match(source, /catAiAudio: \['llm', 'speech'\]/);
+  assert.match(source, /\^catIot[\s\S]*sourceCategoryId = 'catIot'/);
+  assert.match(source, /\^catExt[\s\S]*sourceCategoryId = 'catExtensions'/);
   assert.doesNotMatch(source, /i18n\/messages\.json/);
   assert.doesNotMatch(source, /BLOCK_SOURCES\.join/);
 });
@@ -66,6 +167,10 @@ test('language switching stays pinned through lazy category loading and generati
     sectionSource,
     /selectionId !== categorySelectionRef\.current/
   );
+  assert.match(
+    sectionSource,
+    /preloadMaixcam2Categories\(\s*\[[\s\S]*'catAiVision',\s*'catAiAudio'/
+  );
 });
 
 test('list and encoding blocks include localized legacy messages', () => {
@@ -81,7 +186,13 @@ test('list and encoding blocks include localized legacy messages', () => {
     'CocoRobo_STR_TO_HEX_MESSAGE0',
     'CocoRobo_HEX_TO_BIN_STR_MESSAGE0',
     'CocoRobo_DATA_TO_BASE64_MESSAGE0',
-    'CocoRobo_BASE64_TO_DATA_MESSAGE0'
+    'CocoRobo_BASE64_TO_DATA_MESSAGE0',
+    'maixcam2_ble_connect',
+    'maixcam2_ble_send',
+    'maixcam2_ble_receive',
+    'maixcam2_ble_connected',
+    'maixcam2_ble_server_start',
+    'maixcam2_ble_server_send'
   ];
   for (const language of ['zh-hans', 'zh-hant', 'en']) {
     const messages = JSON.parse(
@@ -125,25 +236,74 @@ test('MaixCAM2 toolbox contains only allowed categories and block types', () => 
     '函数',
     'Python',
     '时间',
-    '串口打印',
+    '文件',
+    '串口通信',
     'cocopi2 设备',
     '媒体处理',
-    'cocopi2 AI'
+    'cocopi2 AI',
+    '物联网',
+    '扩展模块'
   ];
   const actualCategories = toolbox.categories.map((item) => item.name);
   assert.deepEqual(actualCategories, expectedCategories);
-  assert.equal(new Set(toolbox.blockTypes).size, 358);
-  assert.equal(manifest.toolboxBlockTypeCount, 358);
-  assert.doesNotMatch(
-    actualCategories.join(' '),
-    /物联网|IoT|AIGC|扩展板|micro:bit|讯飞云/i
-  );
+  assert.equal(new Set(toolbox.blockTypes).size, 453);
+  assert.equal(manifest.toolboxBlockTypeCount, 453);
 });
 
-test('all 52 MaixCAM2 examples exist and are indexed', () => {
+test('reference toolbox gaps are present in their matching categories', () => {
+  const blockTypes = new Set(toolbox.blockTypes);
+  const categoryBlocks = new Map(
+    toolbox.categories.map((category) => [
+      category.id || category.name,
+      new Set(category.blocks || [])
+    ])
+  );
+  let additionCount = 0;
+  for (const [categoryId, types] of Object.entries(
+    referenceToolboxAdditions
+  )) {
+    const category = categoryBlocks.get(categoryId);
+    assert.ok(category, `missing toolbox category: ${categoryId}`);
+    for (const type of types) {
+      assert.ok(blockTypes.has(type), `missing toolbox block: ${type}`);
+      assert.ok(
+        category.has(type),
+        `${type} is not assigned to ${categoryId}`
+      );
+      additionCount += 1;
+    }
+  }
+  assert.equal(additionCount, 77);
+});
+
+test('pinyin speech recognition blocks are removed from the toolbox', () => {
+  const removedTypes = [
+    'speech_recognition_phonetic_to_pinyin_setup',
+    'speech_recognition_phonetic_to_pinyin_set_param_new',
+    'speech_recognition_set_pinyin_tone',
+    'speech_recognition_phonetic_to_pinyin_start_recognition',
+    'speech_recognition_phonetic_to_pinyin_stop_recognition',
+    'speech_recognition_phonetic_to_pinyin_pause_recognition',
+    'speech_recognition_phonetic_to_pinyin_get_result'
+  ];
+  const blockTypes = new Set(toolbox.blockTypes);
+  const categoryBlocks = new Set(
+    toolbox.categories.flatMap((category) => category.blocks || [])
+  );
+  for (const type of removedTypes) {
+    assert.equal(blockTypes.has(type), false, `${type} remains in blockTypes`);
+    assert.equal(
+      categoryBlocks.has(type),
+      false,
+      `${type} remains in a toolbox category`
+    );
+  }
+});
+
+test('all 55 MaixCAM2 examples exist and are indexed', () => {
   const indexedItems = samples.groups.flatMap((group) => group.items);
-  assert.equal(samples.groups.length, 10);
-  assert.equal(indexedItems.length, 52);
+  assert.equal(samples.groups.length, 11);
+  assert.equal(indexedItems.length, 55);
   for (const [, filename] of indexedItems) {
     assert.equal(
       fs.existsSync(path.join(kitRoot, 'samples', filename)),
@@ -261,7 +421,10 @@ test('complete locale sources define the migrated Chinese block labels', () => {
     'maixcam2_hand_detect',
     'maixcam2_obb_detect',
     'maixcam2_ocr_detect',
-    'maixcam2_yworld_detect'
+    'maixcam2_yworld_detect',
+    'maixcam2_ble_connect',
+    'maixcam2_ble_send',
+    'maixcam2_ble_server_start'
   ]) {
     assert.ok(messages[key], `missing Chinese block message: ${key}`);
   }
@@ -275,14 +438,203 @@ test('power blocks generate the real CocoPi servo and DC motor APIs', () => {
     path.join(kitRoot, 'blocks/maixcam2_power.js'),
     'utf8'
   );
-  assert.match(source, /address=0x40/);
-  assert.match(source, /extServo\(_ext_pca,/);
-  assert.match(source, /\.position\(/);
-  assert.match(source, /address=0x41/);
-  assert.match(source, /extDcMotor\(_ext_pca_m12,/);
-  assert.match(source, /\.speedControl\(/);
+  const definitions = {};
+  const Blockly = {
+    Blocks: {},
+    Msg: {},
+    Python: {
+      definitions_: definitions,
+      ORDER_ATOMIC: 0,
+      valueToCode(_block, inputName) {
+        return inputName === 'degree' ? '90' : '150';
+      }
+    }
+  };
+  new Function('Blockly', source)(Blockly);
+
+  const servoCode = Blockly.Python.extension_servo_write_on_ai({
+    getFieldValue() {
+      return 'P0';
+    }
+  });
+  assert.equal(servoCode, '_cocopi_get_servo(0).position(90)\n');
+  assert.match(definitions.cocopi_power_runtime, /_cocopi_get_pca/);
+  assert.match(definitions.cocopi_power_runtime, /address=address/);
+  assert.match(definitions.cocopi_power_servo_runtime, /extServo/);
+
+  for (const [port, address, motorId] of [
+    ['M1', 65, 'F'],
+    ['M2', 65, 'E'],
+    ['M3', 64, 'C'],
+    ['M4', 64, 'D'],
+    ['M5', 64, 'E'],
+    ['M6', 64, 'F']
+  ]) {
+    const code = Blockly.Python.ai_motor_run({
+      getFieldValue(name) {
+        return name === 'motor_type' ? port : 'pos';
+      }
+    });
+    assert.equal(
+      code,
+      `_cocopi_get_motor(${address}, "${motorId}").speedControl(abs(150))\n`
+    );
+  }
+  assert.match(definitions.cocopi_power_motor_runtime, /extDcMotor/);
+  assert.match(
+    definitions.cocopi_power_runtime,
+    /def _cocopi_get_pca[\s\S]*from CocoPi/
+  );
   assert.doesNotMatch(source, /from servo import Servo/);
   assert.doesNotMatch(source, /_cocopi_run_motor/);
+});
+
+test('legacy pinyin blocks avoid removed Blockly mutator and field APIs', () => {
+  const source = fs.readFileSync(
+    path.join(kitRoot, 'blocks/ai.js'),
+    'utf8'
+  );
+  assert.doesNotMatch(source, /new Blockly\.Mutator/);
+  assert.doesNotMatch(source, /\.setText\(/);
+  assert.doesNotMatch(source, /\.appendInput_\(/);
+});
+
+test('Bluetooth blocks generate bleak BLE data transport helpers', () => {
+  const source = fs.readFileSync(
+    path.join(kitRoot, 'blocks/maixcam2_bluetooth.js'),
+    'utf8'
+  );
+  const definitions = {};
+  const Blockly = {
+    Blocks: {},
+    Msg: {},
+    Python: {
+      definitions_: definitions,
+      ORDER_ATOMIC: 0,
+      ORDER_NONE: 99,
+      ORDER_FUNCTION_CALL: 1,
+      valueToCode(block, inputName) {
+        return block.values?.[inputName] || '';
+      }
+    }
+  };
+  new Function('Blockly', source)(Blockly);
+
+  const connectCode = Blockly.Python['maixcam2_ble_connect']({
+    getFieldValue(name) {
+      return {
+        ADDRESS_VALUE: 'AA:BB:CC:DD:EE:FF',
+        SERVICE_VALUE: 'service-uuid',
+        RX_VALUE: 'write-uuid',
+        TX_VALUE: 'notify-uuid'
+      }[name];
+    }
+  });
+  assert.equal(
+    connectCode,
+    '_maixBle.connect("AA:BB:CC:DD:EE:FF", "service-uuid", "write-uuid", "notify-uuid")\n'
+  );
+
+  const helper = definitions.maixcam2_ble_helper;
+  assert.match(helper, /from bleak import BleakClient/);
+  assert.match(helper, /from bleak import BleakScanner/);
+  assert.match(helper, /_MaixBleScanner\.discover/);
+  assert.match(helper, /client\.start_notify/);
+  assert.match(helper, /client\.write_gatt_char/);
+  assert.match(helper, /_maixBleThreading\.Thread/);
+  assert.match(helper, /message \+= "\\n"/);
+
+  const receiveCode =
+    Blockly.Python['maixcam2_ble_receive']()[0];
+  assert.equal(receiveCode, '_maixBle.receive()');
+
+  const serverStartCode = Blockly.Python['maixcam2_ble_server_start']({
+    getFieldValue(name) {
+      return {
+        NAME_VALUE: 'cocopi2-BLE',
+        SERVICE_VALUE: 'service-uuid',
+        RX_VALUE: 'write-uuid',
+        TX_VALUE: 'notify-uuid'
+      }[name];
+    }
+  });
+  assert.equal(
+    serverStartCode,
+    '_maixBleServer.start("cocopi2-BLE", "service-uuid", "write-uuid", "notify-uuid")\n'
+  );
+  const serverHelper = definitions.maixcam2_ble_server_helper;
+  assert.match(serverHelper, /from bless import BlessServer/);
+  assert.match(serverHelper, /add_new_service/);
+  assert.match(serverHelper, /write_request_func/);
+  assert.match(serverHelper, /server\.update_value/);
+  assert.match(serverHelper, /_MaixBleProperties\.notify/);
+});
+
+test('custom detection labels split comma text and guard class ids', () => {
+  const source = fs.readFileSync(
+    path.join(kitRoot, 'blocks/maixcam2_nn.js'),
+    'utf8'
+  );
+  const definitions = {};
+  const Field = class {
+    constructor(value) {
+      this.value = value;
+    }
+  };
+  const Blockly = {
+    Blocks: {},
+    Msg: new Proxy({}, { get: (_target, key) => String(key) }),
+    FieldTextInput: Field,
+    FieldDropdown: Field,
+    FieldVariable: Field,
+    FieldCheckbox: Field,
+    FieldImage: Field,
+    FieldAngle: Field,
+    FieldColour: Field,
+    FieldLabel: Field,
+    Python: {
+      definitions_: definitions,
+      ORDER_ATOMIC: 0,
+      ORDER_NONE: 99,
+      ORDER_FUNCTION_CALL: 1,
+      variableDB_: {
+        getName(name) {
+          return name;
+        }
+      },
+      valueToCode() {
+        return '["turnright,stop,turnleft,roadahead"]';
+      },
+      addVariable() {},
+      moveVariableToEnd() {},
+      addFunction() {}
+    },
+    Variables: { NAME_TYPE: 'VARIABLE' }
+  };
+  new Function('Blockly', source)(Blockly);
+
+  Blockly.Python['ai_model_customized_init_setup']({
+    getFieldValue(name) {
+      return name === 'model_path'
+        ? '/root/models/traffic_signs/yolo11n.mud'
+        : 'YOLO11';
+    }
+  });
+  assert.match(
+    definitions.import_customized_labels,
+    /split\(","\)/
+  );
+
+  const [labelCode] =
+    Blockly.Python['ai_model_customized_get_result']({
+      getFieldValue(name) {
+        return name === 'varitem' ? 'i' : 'classid';
+      }
+    });
+  assert.equal(
+    labelCode,
+    '(customLabels[i.class_id] if 0 <= i.class_id < len(customLabels) else str(i.class_id))'
+  );
 });
 
 test('screen and camera initialization keep dependency order in both block orders', () => {

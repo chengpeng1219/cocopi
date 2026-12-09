@@ -102,6 +102,23 @@
       ]
     },
     {
+      "title": "蓝牙",
+      "items": [
+        [
+          "蓝牙发送",
+          "pi2/bluetooth/b1-send.xml"
+        ],
+        [
+          "蓝牙接收",
+          "pi2/bluetooth/b2-receive.xml"
+        ],
+        [
+          "双机蓝牙服务端",
+          "pi2/bluetooth/b3-server.xml"
+        ]
+      ]
+    },
+    {
       "title": "图像处理",
       "items": [
         [

@@ -502,7 +502,10 @@ Blockly.Python['ai_model_customized_init_setup'] = function (block) {
     var code = maixNnInit("import_customized", "customDetector", "customObjs",
         `nn.${kind}(model="${path}")`);
     Blockly.Python.definitions_["import_customized_labels"] =
-        `customLabels = ${labels || "customDetector.labels"}\n`;
+        `customLabels = ${labels || "customDetector.labels"}
+if len(customLabels) == 1 and isinstance(customLabels[0], str) and "," in customLabels[0]:
+    customLabels = [label.strip() for label in customLabels[0].split(",") if label.strip()]
+`;
     return code;
 };
 
@@ -524,8 +527,10 @@ Blockly.Python['ai_model_customized_get_result'] = function (block) {
     // 先正規化再查同一張表——不要為了名字不同再抄一份對應。
     var ALIAS = { classid: "Object", x: "X", y: "Y", w: "W", h: "H", value: "Confidence" };
     var type = block.getFieldValue('get_results');
+    var classId = `${v}.class_id`;
     return [maixNnField(v, ALIAS[type] || type, "customObjs",
-        `customLabels[${v}.class_id]`), Blockly.Python.ORDER_ATOMIC];
+        `(customLabels[${classId}] if 0 <= ${classId} < len(customLabels) else str(${classId}))`),
+        Blockly.Python.ORDER_ATOMIC];
 };
 
 

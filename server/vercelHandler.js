@@ -1,5 +1,6 @@
 import { handleAiRequest } from './aiProxy.js';
 import { handleDeviceSshRequest } from './deviceSsh.js';
+import { handleAppSquareRequest } from './appSquare.js';
 
 function sendJson(res, statusCode, payload) {
   res.statusCode = statusCode;
@@ -30,6 +31,22 @@ export async function handleVercelRequest(req, res) {
   req.url = pathname;
 
   try {
+    if (pathname === '/api/app-square' || pathname.startsWith('/api/app-square/')) {
+      if (
+        process.env.VERCEL &&
+        !process.env.APP_SQUARE_DATABASE_URL &&
+        !process.env.DATABASE_URL
+      ) {
+        sendJson(res, 503, {
+          error: 'Vercel 部署需要配置 APP_SQUARE_DATABASE_URL',
+          code: 'APP_SQUARE_DATABASE_REQUIRED'
+        });
+        return;
+      }
+      await handleAppSquareRequest(req, res);
+      return;
+    }
+
     if (pathname === '/api/ai' || pathname.startsWith('/api/ai/')) {
       await handleAiRequest(req, res);
       return;

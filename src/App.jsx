@@ -7,6 +7,7 @@ import {
   Play,
   Puzzle,
   RotateCw,
+  Store,
   StopCircle,
   Upload,
   Usb,
@@ -49,7 +50,8 @@ import packageInfo from '../package.json';
 
 const APP_SECTIONS = [
   { id: 'overview', labelKey: 'nav.overview', icon: Box },
-  { id: 'blocks', labelKey: 'nav.blocks', icon: Puzzle }
+  { id: 'blocks', labelKey: 'nav.blocks', icon: Puzzle },
+  { id: 'square', labelKey: 'nav.square', icon: Store }
 ];
 const MAX_IMPORT_FILE_BYTES = 4 * 1024 * 1024;
 const APP_VERSION = packageInfo.version;
@@ -57,11 +59,17 @@ const IMPORTANT_PLATFORM_INFO_PATTERN =
   /失败|错误|超时|断开|恢复|取消|不可用|未连接|停止|重试|重连|握手/i;
 const BlocklySection = lazy(() => import('./components/BlocklySection.jsx'));
 const UsageGuidePage = lazy(() => import('./components/UsageGuidePage.jsx'));
+const AppSquarePage = lazy(() => import('./components/AppSquarePage.jsx'));
+const AppSquareAdminPage = lazy(
+  () => import('./components/AppSquareAdminPage.jsx')
+);
 
 function sectionFromHash() {
   if (typeof window === 'undefined') return 'overview';
   if (window.location.hash === '#guide') return 'guide';
   if (window.location.hash === '#blocks') return 'blocks';
+  if (window.location.hash === '#square-admin') return 'square-admin';
+  if (window.location.hash === '#square') return 'square';
   return 'overview';
 }
 
@@ -100,6 +108,7 @@ export default function App() {
       text: t('terminal.ready')
     }
   ]);
+  const [serialLogs, setSerialLogs] = useState([]);
   const [replInput, setReplInput] = useState('');
   const [deviceCwd, setDeviceCwd] = useState('/root');
 
@@ -135,10 +144,21 @@ export default function App() {
   const runningPidRef = useRef(null);
   const deviceCwdRef = useRef('/root');
   const terminalFilterRef = useRef(null);
+  const serialFilterRef = useRef(null);
   if (terminalFilterRef.current === null) {
     terminalFilterRef.current = createTerminalThrottle();
   }
+  if (serialFilterRef.current === null) {
+    serialFilterRef.current = createTerminalThrottle();
+  }
   const terminalFilter = (line) => terminalFilterRef.current(line);
+  const serialFilter = (line) => serialFilterRef.current(line);
+  const handleClearLogs = () => {
+    setTerminalLogs([]);
+    setSerialLogs([]);
+    terminalFilterRef.current = createTerminalThrottle();
+    serialFilterRef.current = createTerminalThrottle();
+  };
   const isSecureContext =
     typeof window !== 'undefined' ? Boolean(window.isSecureContext) : false;
 
@@ -190,6 +210,7 @@ export default function App() {
     const keepDevice = type === 'device';
     const keepShell = type === 'shell';
     const pendingEntries = [];
+    const pendingSerialLines = [];
 
     for (const rawLine of rawLines) {
       if (rawLine.trim()) {
@@ -197,6 +218,9 @@ export default function App() {
       }
       const line = truncateLine(rawLine.trim());
       if (!line) continue;
+      if (type === 'device' && !isNoiseLine(line)) {
+        pendingSerialLines.push(line);
+      }
       if (type === 'debug') continue;
       if (type === 'info' && !IMPORTANT_PLATFORM_INFO_PATTERN.test(line)) continue;
       if (keepDevice && (isNoiseLine(line) || !isImportantDeviceOutput(line))) continue;
@@ -216,6 +240,22 @@ export default function App() {
       setTerminalLogs((prev) =>
         pendingEntries.reduce(appendTerminalEntry, prev)
       );
+    }
+    if (pendingSerialLines.length > 0) {
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0];
+      const serialEntries = pendingSerialLines.flatMap((line) =>
+        serialFilter(line).map((item) => ({
+          time: timeStr,
+          type: item.type || 'device',
+          text: item.text
+        }))
+      );
+      if (serialEntries.length > 0) {
+        setSerialLogs((prev) =>
+          serialEntries.reduce(appendTerminalEntry, prev)
+        );
+      }
     }
   };
 
@@ -267,6 +307,10 @@ export default function App() {
       }
 
       setConnStatus('connecting');
+      setDeviceInfo((prev) => ({
+        ...prev,
+        hardwareTotalBytes: 0
+      }));
       appendLog('[ADB 有线] 请在弹出的浏览器窗口中选择 CocoPi 设备...');
 
       const client = new YaWebAdbClient({
@@ -298,6 +342,7 @@ export default function App() {
       setDeviceCwd('/root');
       setDeviceInfo((prev) => ({
         ...prev,
+        hardwareTotalBytes: info.hardwareTotalBytes || 0,
         portName: normalizeProductBrand(
           `ADB (${info.name || info.serial || 'cocopi2'})`
         )
@@ -347,6 +392,10 @@ export default function App() {
     }
 
     setConnStatus('connecting');
+    setDeviceInfo((prev) => ({
+      ...prev,
+      hardwareTotalBytes: 0
+    }));
     const client = new DeviceSshClient({ onLog: appendLog });
     sshClientRef.current = client;
     try {
@@ -365,6 +414,7 @@ export default function App() {
       setDeviceInfo({
         ip: host,
         sshPort: String(port),
+        hardwareTotalBytes: info.hardwareTotalBytes || 0,
         portName: `SSH (${host}:${port})`
       });
       appendLog(
@@ -640,6 +690,11 @@ export default function App() {
 
     if (!result.ok) {
       setProgramState('error');
+      if (result.running && Number(result.pid) > 0) {
+        runningPidRef.current = Number(result.pid);
+      } else if (result.running === false) {
+        runningPidRef.current = null;
+      }
       const effectiveError =
         summarizeDeviceOutput(
           [
@@ -673,6 +728,12 @@ export default function App() {
     }
     setProgramState(result.running === false ? 'idle' : 'running');
     runningPidRef.current = result.running === false ? null : Number(result.pid) || null;
+    if (Number(result.launch_attempts) > 1) {
+      appendLog(
+        `[程序切换] 检测到旧程序占用运行锁，已停止旧程序并在第 ${result.launch_attempts} 次尝试中启动新程序`,
+        'info'
+      );
+    }
 
     if (result.running === false) {
       appendLog(`[真机运行完成] ${result.target || `/root/${targetFile}`} 已正常结束`, 'success');
@@ -783,6 +844,41 @@ export default function App() {
   // ==========================================
   // 7. AI 编程助手：按您的参考代码结构生成 MaixPy v4 程序
   // ==========================================
+  const syncGeneratedCodeToBlocks = async (generatedCode) => {
+    const applyPythonCode =
+      blocklyWorkspaceApiRef.current?.applyPythonCode;
+    if (typeof applyPythonCode !== 'function') {
+      appendLog('[AI 积木同步] 积木工作区尚未就绪，暂时只保留 Python 代码。', 'info');
+      return { code: generatedCode, stats: null };
+    }
+
+    try {
+      const converted = await applyPythonCode(generatedCode);
+      if (converted?.stats) {
+        appendLog(
+          `[AI 积木同步] ${t('blockly.conversionSummary', {
+            total: converted.stats.totalBlocks,
+            custom: converted.stats.customBlocks
+          })}`,
+          'success'
+        );
+      }
+      if (converted?.warning) {
+        appendLog(`[AI 积木同步] ${converted.warning}`, 'error');
+      }
+      return {
+        code: converted?.code || generatedCode,
+        stats: converted?.stats || null
+      };
+    } catch (error) {
+      appendLog(
+        `[AI 积木同步] 转换失败，已保留 Python 代码: ${error.message}`,
+        'error'
+      );
+      return { code: generatedCode, stats: null };
+    }
+  };
+
   const handleAiGenerateCode = async (autoRunAfterGen = false) => {
     const shouldAutoRun = autoRunAfterGen && connStatus === 'connected';
     if (autoRunAfterGen && !shouldAutoRun) {
@@ -826,14 +922,22 @@ export default function App() {
       setNormalizedRunError('');
 
       if (generatedPython) {
+        const synchronized = await syncGeneratedCodeToBlocks(generatedPython);
+        generatedPython = synchronized.code;
         setNormalizedCode(generatedPython);
         if (shouldAutoRun) {
           await executeCodeOnDevice(generatedPython, 'user_latest_code.py');
         }
       }
     } catch (err) {
-      appendLog(`[AI 接口提示，已使用内置模板生成] ${err.message}`, 'error');
+      appendLog(
+        '[AI 编程助手] 在线 AI 暂不可用，已使用内置模板生成并同步为积木。',
+        'info'
+      );
+      appendLog(`[AI 接口详情] ${err.message}`, 'debug');
       generatedPython = generateLocalMaixPyFallback(prompt);
+      const synchronized = await syncGeneratedCodeToBlocks(generatedPython);
+      generatedPython = synchronized.code;
       setNormalizedCode(generatedPython);
       if (shouldAutoRun) {
         await executeCodeOnDevice(generatedPython, 'user_latest_code.py');
@@ -877,12 +981,14 @@ export default function App() {
         return;
       }
 
-      setNormalizedCode(result.code);
+      const synchronized = await syncGeneratedCodeToBlocks(result.code);
+      const repairedCode = synchronized.code;
+      setNormalizedCode(repairedCode);
       setProgramStateUnlessActive('idle');
       setNormalizedRunError('');
       appendLog('[AI 修复] 已生成通过静态检查的新版本。', 'success');
       if (autoRun) {
-        await executeCodeOnDevice(result.code, 'user_latest_code.py');
+        await executeCodeOnDevice(repairedCode, 'user_latest_code.py');
       }
     } catch (error) {
       appendLog(`[AI 修复失败] ${error.message}`, 'error');
@@ -1272,15 +1378,48 @@ export default function App() {
               onAiRepair={handleAiRepairCode}
               onAiRepairAndRun={() => handleAiRepairCode(true)}
               onOpenDevice={() => setShowDeviceDrawer(true)}
+              deviceInfo={deviceInfo}
               deviceCwd={deviceCwd}
               terminalLogs={terminalLogs}
+              serialLogs={serialLogs}
               terminalContainerRef={terminalContainerRef}
-              onClearLogs={() => setTerminalLogs([])}
+              onClearLogs={handleClearLogs}
               replInput={replInput}
               onReplInputChange={setReplInput}
               onSendCommand={handleSendCommand}
               workspaceApiRef={blocklyWorkspaceApiRef}
+              onOpenSquare={() => navigateToSection('square')}
               />
+            </Suspense>
+          </AppErrorBoundary>
+        )}
+
+        {activeSection === 'square' && (
+          <AppErrorBoundary resetKey={`square-${language}`}>
+            <Suspense
+              fallback={
+                <div className="flex min-h-[480px] items-center justify-center rounded-[8px] border border-line bg-surface text-[13px] text-ink-dim">
+                  {t('editor.loading')}
+                </div>
+              }
+            >
+              <AppSquarePage
+                onOpenStudio={() => navigateToSection('blocks')}
+              />
+            </Suspense>
+          </AppErrorBoundary>
+        )}
+
+        {activeSection === 'square-admin' && (
+          <AppErrorBoundary resetKey={`square-admin-${language}`}>
+            <Suspense
+              fallback={
+                <div className="flex min-h-[480px] items-center justify-center rounded-[8px] border border-line bg-surface text-[13px] text-ink-dim">
+                  {t('editor.loading')}
+                </div>
+              }
+            >
+              <AppSquareAdminPage />
             </Suspense>
           </AppErrorBoundary>
         )}

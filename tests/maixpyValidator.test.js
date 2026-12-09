@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   APP_READY_MARKER,
   validateMaixPyCode,
+  repairKnownMaixPyIssues,
   summarizeDeviceOutput
 } from '../src/lib/maixpyValidator.js';
 import { buildKnowledgeContext, getKnowledgeStats } from '../server/knowledge/index.js';
@@ -32,6 +33,53 @@ disp.show(image.Image(10, 10))
   assert.equal(result.valid, false);
   assert.ok(result.errors.some((item) => item.includes('/dev/fb')));
   assert.ok(result.errors.some((item) => item.includes('image')));
+});
+
+test('validator rejects an unclosed list hidden by a line comment', () => {
+  const result = validateMaixPyCode(
+    'planets = [ (55, 4, 2.0), # 水星 (85, 6, 3.2), # 金星 ]'
+  );
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((item) => item.includes("'[' 未闭合")));
+});
+
+test('validator accepts balanced multiline lists with line comments', () => {
+  const result = validateMaixPyCode(
+    [
+      'planets = [',
+      '    (55, 4, 2.0),  # 水星',
+      '    (85, 6, 3.2),   # 金星',
+      ']'
+    ].join('\n')
+  );
+  assert.equal(result.valid, true);
+});
+
+test('repair unwraps variables that already contain an image Color', () => {
+  const source = [
+    'from maix import image',
+    'star_color = image.Color.from_rgb(180, 210, 255)',
+    'rgb = (10, 20, 30)',
+    'canvas.draw_circle(10, 20, 3, color=image.Color.from_rgb(*star_color))',
+    'canvas.draw_circle(30, 40, 3, color=image.Color.from_rgb(*rgb))'
+  ].join('\n');
+  const repaired = repairKnownMaixPyIssues(source);
+  assert.match(repaired.code, /color=star_color/);
+  assert.match(repaired.code, /color=image\.Color\.from_rgb\(\*rgb\)/);
+  assert.deepEqual(repaired.repairs, [
+    {
+      type: 'double_wrapped_color',
+      variable: 'star_color',
+      count: 1
+    }
+  ]);
+  assert.equal(validateMaixPyCode(repaired.code).valid, true);
+  assert.equal(validateMaixPyCode(source).valid, false);
+  assert.ok(
+    validateMaixPyCode(source).errors.some((item) =>
+      item.includes('不要再次调用 image.Color.from_rgb(*star_color)')
+    )
+  );
 });
 
 test('device output summary removes Maix multimedia noise', () => {

@@ -7200,7 +7200,6 @@ Blockly.Blocks['speech_recognition_phonetic_to_pinyin_set_param_new'] = {
         this.setColour("#ee783a");
         this.pinyinitemCount_ = 1
         this.updateShape_();
-        this.setMutator(new Blockly.Mutator(["v831_to_pinyin_set_param"]));
         this.setTooltip(Blockly.Msg.ai_speech_recognition_phonetic_to_pinyin_set_param_TOOLTIP + Blockly.Msg.ai_speech_recognition_phonetic_to_pinyin_set_param_max);
         this.setHelpUrl("");
     },
@@ -7328,7 +7327,6 @@ Blockly.Blocks.set_pinyin_dict_create_with_items_insert = {
         this.itemCount_ = 3;
         this.updateShape_();
         this.setOutput(!0);
-        this.setMutator(new Blockly.Mutator(["set_pinyin_dict_create_with_item"]));
         this.setTooltip(Blockly.Msg.ai_speech_recognition_setup_pinyin_and_tone)
     },
     mutationToDom: function () {
@@ -7378,11 +7376,11 @@ Blockly.Blocks.set_pinyin_dict_create_with_items_insert = {
             a.push(this.getFieldValue("KEY" + b)),
                 this.removeInput("ADD" + b);
         if (0 == this.itemCount_)
-            this.getField("TIP").setText(Blockly.Msg.ai_speech_recognition_setup_pinyin);
+            this.getField("TIP").setValue(Blockly.Msg.ai_speech_recognition_setup_pinyin);
         else
-            for (this.getField("TIP").setText(Blockly.Msg.ai_speech_recognition_setup_pinyin),
+            for (this.getField("TIP").setValue(Blockly.Msg.ai_speech_recognition_setup_pinyin),
                 b = 0; b < this.itemCount_; b++)
-                this.appendInput_(Blockly.DUMMY_INPUT, "ADD" + b).appendField(new Blockly.FieldTextInput(a.length > b ? a[b] : 0 == b ? "key_0" : "key_" + b), "KEY" + b).appendField(":")
+                this.appendDummyInput("ADD" + b).appendField(new Blockly.FieldTextInput(a.length > b ? a[b] : 0 == b ? "key_0" : "key_" + b), "KEY" + b).appendField(":")
                     .appendField(Blockly.Msg.ai_speech_recognition_setup_tone).appendField(new Blockly.FieldDropdown([
                         ["1", "1"],
                         ["2", "2"],

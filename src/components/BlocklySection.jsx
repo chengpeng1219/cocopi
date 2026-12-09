@@ -5,26 +5,23 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   AudioLines,
+  Bluetooth,
   BookMarked,
   Bot,
   Brain,
   Brackets,
   Calculator,
   Camera,
-  Check,
   CircleAlert,
   CircleCheck,
-  ChevronDown,
-  ChevronUp,
   Clock3,
-  Code2,
   Combine,
-  Copy,
   Cpu,
   Crop,
   Crosshair,
   Download,
   Eye,
+  FileText,
   FileUp,
   FolderOpen,
   Gauge,
@@ -33,19 +30,18 @@ import {
   Layers,
   List,
   Loader2,
-  Lock,
   Maximize2,
   Mic2,
   Minimize2,
   Monitor,
-  Pencil,
   Play,
+  Puzzle,
   RadioTower,
   Redo2,
   Repeat2,
   RotateCw,
   Search,
-  Send,
+  Share2,
   Sparkles,
   StopCircle,
   SquareFunction,
@@ -60,6 +56,7 @@ import {
   Video,
   Volume2,
   Waypoints,
+  Wifi,
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
@@ -68,6 +65,7 @@ import {
   MAIX_THEME
 } from '../lib/maixBlocks.js';
 import { useI18n } from '../lib/i18n.jsx';
+import { allowsFourGigabyteModels } from '../lib/deviceCapabilities.js';
 import {
   ensureMaixcam2BlocksForTypes,
   ensureMaixcam2Categories,
@@ -76,7 +74,8 @@ import {
   getMaixcam2SampleGroups,
   getMaixcam2Toolbox,
   initializeMaixcam2Kit,
-  loadMaixcam2Sample
+  loadMaixcam2Sample,
+  preloadMaixcam2Categories
 } from '../lib/maixcam2Kit.js';
 import {
   loadIndexedWorkspaceState,
@@ -84,10 +83,20 @@ import {
   readWorkspaceStorageMode,
   saveWorkspaceState
 } from '../lib/blocklyStorage.js';
-import { captureBlocklyPng } from '../lib/blocklyScreenshot.js';
-import Maixcam2ExamplesModal from './Maixcam2ExamplesModal.jsx';
 import {
-  LOG_TONE_CLASS,
+  deleteBackpackItem,
+  listBackpackItems,
+  normalizeBackpackName,
+  saveBackpackItem
+} from '../lib/blocklyBackpack.js';
+import { convertPythonToBlockState } from '../lib/pythonToBlocks.js';
+import { captureBlocklyPng } from '../lib/blocklyScreenshot.js';
+import { consumeAppSquareImport } from '../lib/appSquare.js';
+import BlocklyBackpack from './BlocklyBackpack.jsx';
+import BlocklyInspectorPanel from './BlocklyInspectorPanel.jsx';
+import Maixcam2ExamplesModal from './Maixcam2ExamplesModal.jsx';
+import AppSquareShareModal from './AppSquareShareModal.jsx';
+import {
   Notice,
   Panel,
   StatusPill,
@@ -96,7 +105,6 @@ import {
   inputStyles
 } from './ui.jsx';
 
-const DEFAULT_CONSOLE_HEIGHT = 190;
 const TRASH_FLYOUT_WIDTH = 300;
 const MAX_DROP_XML_BYTES = 4 * 1024 * 1024;
 const STARTER_TEXT_BY_LANGUAGE = {
@@ -127,10 +135,14 @@ const CATEGORY_ICONS = {
   function: SquareFunction,
   clock: Clock3,
   terminal: Terminal,
+  file: FileText,
+  wifi: Wifi,
+  puzzle: Puzzle,
   hardware: Cpu,
   media: Images,
   ai: Bot,
   toggle: ToggleLeft,
+  bluetooth: Bluetooth,
   power: Gauge,
   inputOutput: ArrowLeftRight,
   sensor: Activity,
@@ -167,6 +179,49 @@ function resetWorkspaceView(workspace) {
     setTimeout(() => workspace.endCanvasTransition(), 500);
   }
   workspace.scrollCenter();
+}
+
+function guardToolboxFlyoutDisposal(workspace) {
+  const flyout = workspace?.getToolbox?.()?.getFlyout?.();
+  const blockInflater = flyout?.getInflaterForType?.('block');
+  // Long flyouts leave some blocks partially rendered in Blockly 13. Resetting
+  // the throwaway flyout workspace avoids its fragile per-block disposal path.
+  if (blockInflater) {
+    let flyoutPrototype = Object.getPrototypeOf(blockInflater);
+    while (
+      flyoutPrototype &&
+      !Object.hasOwn(flyoutPrototype, 'disposeItem')
+    ) {
+      flyoutPrototype = Object.getPrototypeOf(flyoutPrototype);
+    }
+    const descriptor = flyoutPrototype
+      ? Object.getOwnPropertyDescriptor(
+          flyoutPrototype,
+          'disposeItem'
+        )
+      : null;
+    if (
+      typeof descriptor?.value === 'function' &&
+      !Object.hasOwn(flyoutPrototype, '__cocopiSafeDisposeItem')
+    ) {
+      flyoutPrototype.disposeItem = function disposeFlyoutItem(item) {
+        const block = item.getElement?.();
+        const flyoutWorkspace = block?.workspace;
+        for (const topBlock of flyoutWorkspace?.getTopBlocks(false) || []) {
+          topBlock.getSvgRoot?.()?.remove?.();
+          topBlock.disposed = true;
+          topBlock.disposing = true;
+        }
+        block?.getSvgRoot?.()?.remove?.();
+        if (!flyoutWorkspace) return;
+        flyoutWorkspace.topBlocks = [];
+        flyoutWorkspace.blockDB?.clear?.();
+        flyoutWorkspace.typedBlocksDB?.clear?.();
+        flyoutWorkspace.getPotentialVariableMap?.()?.clear?.();
+      };
+      flyoutPrototype.__cocopiSafeDisposeItem = true;
+    }
+  }
 }
 
 function downloadTextFile(content, filename, type) {
@@ -224,6 +279,17 @@ function collectXmlBlockTypes(xmlText) {
   ];
 }
 
+function serializeBlockFragment(block) {
+  const dom = Blockly.Xml.blockToDom(block, true);
+  const wrapper = Blockly.utils.xml.createElement('xml');
+  wrapper.appendChild(dom);
+  return {
+    xml: Blockly.Xml.domToText(wrapper),
+    blockCount: Math.max(1, block.getDescendants(false).length),
+    rootType: block.type
+  };
+}
+
 function localizeStarterTextState(state, language) {
   const nextText =
     STARTER_TEXT_BY_LANGUAGE[language] || STARTER_TEXT_BY_LANGUAGE['zh-hans'];
@@ -256,6 +322,7 @@ export default function BlocklySection({
   onRunCode,
   onStopProgram,
   onRestartDevice,
+  deviceInfo,
   aiPrompt,
   onAiPromptChange,
   onAiGenerate,
@@ -267,27 +334,34 @@ export default function BlocklySection({
   onOpenDevice,
   deviceCwd,
   terminalLogs = [],
+  serialLogs = [],
   terminalContainerRef,
   onClearLogs,
   replInput,
   onReplInputChange,
   onSendCommand,
-  workspaceApiRef
+  workspaceApiRef,
+  onOpenSquare
 }) {
   const { language, t } = useI18n();
+  const allowFourGigabyteModels = allowsFourGigabyteModels(deviceInfo);
   const categories = useMemo(
-    () => getMaixcam2CategoryList(language),
-    [language]
+    () =>
+      getMaixcam2CategoryList(language, {
+        allowFourGigabyteModels
+      }),
+    [language, allowFourGigabyteModels]
   );
   const sampleGroups = getMaixcam2SampleGroups();
   const workspaceGridRef = useRef(null);
-  const editorRef = useRef(null);
   const containerRef = useRef(null);
   const blocklyWorkspaceRef = useRef(null);
   const copiedTimerRef = useRef(null);
   const refreshTimerRef = useRef(null);
   const persistTimerRef = useRef(null);
   const dropNoticeTimerRef = useRef(null);
+  const backpackNoticeTimerRef = useRef(null);
+  const saveBlockToBackpackRef = useRef(null);
   const dragDepthRef = useRef(0);
   const onCodeChangeRef = useRef(onCodeChange);
   const categorySelectionRef = useRef(0);
@@ -298,16 +372,23 @@ export default function BlocklySection({
   const [expandedCategoryId, setExpandedCategoryId] = useState('');
   const [categoryQuery, setCategoryQuery] = useState('');
   const [copied, setCopied] = useState(false);
-  const [rightWidth, setRightWidth] = useState(390);
-  const [consoleHeight, setConsoleHeight] = useState(DEFAULT_CONSOLE_HEIGHT);
-  const [terminalCollapsed, setTerminalCollapsed] = useState(true);
-  const [codePanelCollapsed, setCodePanelCollapsed] = useState(false);
+  const [rightWidth, setRightWidth] = useState(500);
+  const [codePanelCollapsed, setCodePanelCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 768
+  );
   const [workspaceSaveError, setWorkspaceSaveError] = useState('');
   const [operationError, setOperationError] = useState('');
   const [showExamples, setShowExamples] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [xmlDragActive, setXmlDragActive] = useState(false);
   const [xmlDropNotice, setXmlDropNotice] = useState(null);
   const [deleteDropTarget, setDeleteDropTarget] = useState('');
+  const [backpackOpen, setBackpackOpen] = useState(false);
+  const [backpackItems, setBackpackItems] = useState([]);
+  const [backpackBusy, setBackpackBusy] = useState(false);
+  const [backpackNotice, setBackpackNotice] = useState(null);
+  const [conversionStatus, setConversionStatus] = useState(null);
+  const [isConvertingCode, setIsConvertingCode] = useState(false);
 
   const connected = connStatus === 'connected';
   const filteredCategories = useMemo(() => {
@@ -342,9 +423,22 @@ export default function BlocklySection({
   }, [onCodeChange]);
 
   useEffect(() => {
+    let cancelled = false;
+    void listBackpackItems().then((items) => {
+      if (!cancelled) setBackpackItems(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (dropNoticeTimerRef.current) {
         clearTimeout(dropNoticeTimerRef.current);
+      }
+      if (backpackNoticeTimerRef.current) {
+        clearTimeout(backpackNoticeTimerRef.current);
       }
     };
   }, []);
@@ -358,6 +452,17 @@ export default function BlocklySection({
       dropNoticeTimerRef.current = null;
       setXmlDropNotice(null);
     }, 1800);
+  };
+
+  const showBackpackNotice = (tone, text) => {
+    if (backpackNoticeTimerRef.current) {
+      clearTimeout(backpackNoticeTimerRef.current);
+    }
+    setBackpackNotice({ tone, text });
+    backpackNoticeTimerRef.current = setTimeout(() => {
+      backpackNoticeTimerRef.current = null;
+      setBackpackNotice(null);
+    }, 2400);
   };
 
   const isFileDrag = (event) =>
@@ -440,6 +545,7 @@ export default function BlocklySection({
 
     let disposed = false;
     let cleanup = () => {};
+    let preloadTimer = null;
 
     const initializeEditor = async () => {
       applyMaixBlockLocale(language);
@@ -461,7 +567,9 @@ export default function BlocklySection({
         blockTypes: initialBlockTypes
       });
       if (disposed) return;
-      const toolbox = await getMaixcam2Toolbox(language);
+      const toolbox = await getMaixcam2Toolbox(language, {
+        allowFourGigabyteModels
+      });
       if (disposed) return;
 
       container.innerHTML = '';
@@ -498,6 +606,18 @@ export default function BlocklySection({
       });
       blocklyWorkspaceRef.current = workspace;
       constrainTrashFlyout(workspace);
+      preloadTimer = setTimeout(() => {
+        void preloadMaixcam2Categories(
+          [
+            'catFiles',
+            'catSerialComm',
+            'catIot',
+            'catExtensions',
+            'catAiVision',
+            'catAiAudio'
+          ]
+        ).catch(() => {});
+      }, 250);
       if (import.meta.env.DEV) {
         window.__COCOPI_BLOCKLY_WORKSPACE__ = workspace;
       }
@@ -516,6 +636,82 @@ export default function BlocklySection({
           getXml() {
             const dom = Blockly.Xml.workspaceToDom(workspace);
             return Blockly.Xml.domToText(dom);
+          },
+          getState() {
+            return Blockly.serialization.workspaces.save(workspace);
+          },
+          async applyPythonCode(pythonCode) {
+            const conversion = convertPythonToBlockState(pythonCode);
+            const blockTypes = collectSerializedBlockTypes(conversion.state);
+            await ensureMaixcam2BlocksForTypes(blockTypes, language);
+            if (disposed) {
+              return { code: pythonCode, stats: conversion.stats };
+            }
+            const backup = Blockly.serialization.workspaces.save(workspace);
+            workspace.__cocopiSkipVariableInitialization = true;
+            workspace.hideChaff();
+            Blockly.Events.disable();
+            let activeStats = conversion.stats;
+            let conversionWarning = '';
+            try {
+              workspace.clear();
+              Blockly.serialization.workspaces.load(
+                conversion.state,
+                workspace
+              );
+            } catch (error) {
+              workspace.clear();
+              try {
+                Blockly.serialization.workspaces.load(
+                  {
+                    blocks: {
+                      languageVersion: 0,
+                      blocks: [
+                        {
+                          type: 'custom_python_statement',
+                          extraState: { code: String(pythonCode || '') }
+                        }
+                      ]
+                    },
+                    variables: []
+                  },
+                  workspace
+                );
+                activeStats = {
+                  totalBlocks: 1,
+                  nativeBlocks: 0,
+                  customBlocks: 1,
+                  blockTypes: { custom_python_statement: 1 }
+                };
+                conversionWarning = error.message || '原生积木连接失败';
+              } catch (fallbackError) {
+                workspace.clear();
+                Blockly.serialization.workspaces.load(backup, workspace);
+                throw fallbackError;
+              }
+            } finally {
+              Blockly.Events.enable();
+            }
+            workspace.clearUndo();
+            workspace.cleanUp();
+            await emitWorkspaceCode(workspace);
+            await saveWorkspaceState(
+              Blockly.serialization.workspaces.save(workspace)
+            );
+            setConversionStatus(activeStats);
+            if (conversionWarning) {
+              setOperationError(
+                `部分积木无法连接，已保留为完整 Python 自定义积木：${conversionWarning}`
+              );
+            }
+            setMode('blocks');
+            setActiveCategory(-1);
+            requestAnimationFrame(() => resetWorkspaceView(workspace));
+            return {
+              code: await generateMaixcam2Python(workspace, language),
+              stats: activeStats,
+              warning: conversionWarning
+            };
           },
           async importXml(xmlText) {
             const xmlBlockTypes = collectXmlBlockTypes(xmlText);
@@ -553,6 +749,45 @@ export default function BlocklySection({
             return blockCount;
           }
         };
+        if (import.meta.env.DEV) {
+          window.__COCOPI_WORKSPACE_API__ = workspaceApiRef.current;
+        }
+      }
+
+      const queuedSquareApp = consumeAppSquareImport();
+      if (queuedSquareApp) {
+        try {
+          if (String(queuedSquareApp.blocklyXml || '').includes('<block')) {
+            await workspaceApiRef.current.importXml(
+              queuedSquareApp.blocklyXml
+            );
+          } else if (queuedSquareApp.code) {
+            await workspaceApiRef.current.applyPythonCode(
+              queuedSquareApp.code
+            );
+          }
+          if (!disposed) {
+            setXmlDropNotice({
+              tone: 'success',
+              text: t('square.applied', {
+                title: queuedSquareApp.title || 'App Square'
+              })
+            });
+            if (dropNoticeTimerRef.current) {
+              clearTimeout(dropNoticeTimerRef.current);
+            }
+            dropNoticeTimerRef.current = setTimeout(
+              () => setXmlDropNotice(null),
+              4200
+            );
+          }
+        } catch (error) {
+          if (!disposed) {
+            setOperationError(
+              error?.message || '应用广场项目载入失败'
+            );
+          }
+        }
       }
 
       void emitWorkspaceCode(workspace).catch((error) => {
@@ -614,6 +849,7 @@ export default function BlocklySection({
           const selectedId =
             workspace.getToolbox()?.getSelectedItem()?.getId();
           if (selectedId === categoryId) {
+            guardToolboxFlyoutDisposal(workspace);
             workspace.getToolbox()?.refreshSelection();
             setOperationError('');
           }
@@ -625,6 +861,51 @@ export default function BlocklySection({
       };
       workspace.addChangeListener(refreshCode);
       workspace.addChangeListener(loadSelectedCategory);
+
+      const backpackContextMenuId = `cocopi-backpack-${workspace.id}`;
+      try {
+        Blockly.ContextMenuRegistry.registry.unregister(backpackContextMenuId);
+      } catch (_) {
+        // The item may not have been registered by an earlier workspace.
+      }
+      Blockly.ContextMenuRegistry.registry.register({
+        id: backpackContextMenuId,
+        scopeType: Blockly.ContextMenuRegistry.ScopeType.BLOCK,
+        displayText: () => t('backpack.storeBlock'),
+        preconditionFn: (scope) =>
+          scope.block && !scope.block.isInFlyout ? 'enabled' : 'hidden',
+        callback: (scope) => {
+          if (scope.block) {
+            void saveBlockToBackpackRef.current?.(scope.block);
+          }
+        }
+      });
+      const handleBackpackContextMenu = (event) => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target.closest('.blocklyFlyout')) return;
+        const blockElement = event.target.closest('.blocklyDraggable');
+        if (!blockElement) return;
+        const block = workspace.getBlockById(
+          blockElement.getAttribute('data-id') || ''
+        );
+        if (!block || block.isInFlyout || block.contextMenu !== false) return;
+        event.preventDefault();
+        event.stopPropagation();
+        Blockly.ContextMenu.show(
+          event,
+          [
+            {
+              text: t('backpack.storeBlock'),
+              enabled: true,
+              callback: () => {
+                void saveBlockToBackpackRef.current?.(block);
+              }
+            }
+          ],
+          Boolean(workspace.RTL)
+        );
+      };
+      container.addEventListener('contextmenu', handleBackpackContextMenu, true);
 
       const resizeObserver = new ResizeObserver(() => Blockly.svgResize(workspace));
       resizeObserver.observe(container.parentElement);
@@ -790,6 +1071,8 @@ export default function BlocklySection({
 
       cleanup = () => {
         categorySelectionRef.current += 1;
+        if (preloadTimer) clearTimeout(preloadTimer);
+        preloadTimer = null;
         if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
         if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
         if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
@@ -797,6 +1080,16 @@ export default function BlocklySection({
         void persistWorkspace(false);
         container.removeEventListener('pointerdown', handleBlockDragStart, true);
         container.removeEventListener('pointerdown', handlePointerDown, true);
+        container.removeEventListener(
+          'contextmenu',
+          handleBackpackContextMenu,
+          true
+        );
+        try {
+          Blockly.ContextMenuRegistry.registry.unregister(backpackContextMenuId);
+        } catch (_) {
+          // Ignore cleanup after Blockly has already discarded the item.
+        }
         window.removeEventListener('pointermove', handlePointerMove, true);
         window.removeEventListener('pointermove', handleBlockDragMove, true);
         window.removeEventListener('pointerup', handlePointerUp, true);
@@ -812,6 +1105,7 @@ export default function BlocklySection({
         if (workspaceApiRef?.current) workspaceApiRef.current = null;
         if (import.meta.env.DEV) {
           delete window.__COCOPI_BLOCKLY_WORKSPACE__;
+          delete window.__COCOPI_WORKSPACE_API__;
         }
       };
     };
@@ -826,7 +1120,7 @@ export default function BlocklySection({
       disposed = true;
       cleanup();
     };
-  }, [language]);
+  }, [language, allowFourGigabyteModels]);
 
   const handleCopy = () => {
     navigator.clipboard
@@ -874,6 +1168,36 @@ export default function BlocklySection({
     }
   };
 
+  const handleConvertCodeToBlocks = async () => {
+    const applyPythonCode = workspaceApiRef?.current?.applyPythonCode;
+    if (typeof applyPythonCode !== 'function') {
+      setOperationError(t('save.noWorkspace'));
+      return;
+    }
+    if (!String(code || '').trim()) {
+      setOperationError(t('blockly.emptyCode'));
+      return;
+    }
+
+    setIsConvertingCode(true);
+    try {
+      const converted = await applyPythonCode(code);
+      if (converted?.code) onCodeChange?.(converted.code);
+      showXmlDropNotice(
+        'success',
+        t('blockly.conversionSummary', {
+          total: converted?.stats?.totalBlocks || 0,
+          custom: converted?.stats?.customBlocks || 0
+        })
+      );
+      setOperationError('');
+    } catch (error) {
+      setOperationError(error?.message || t('blockly.operationFailed'));
+    } finally {
+      setIsConvertingCode(false);
+    }
+  };
+
   const handleScreenshot = async () => {
     const workspace = blocklyWorkspaceRef.current;
     if (!workspace) {
@@ -910,6 +1234,7 @@ export default function BlocklySection({
         await ensureMaixcam2Categories([category.id], language);
       }
       if (selectionId !== categorySelectionRef.current) return;
+      guardToolboxFlyoutDisposal(blocklyWorkspaceRef.current);
       blocklyWorkspaceRef.current?.getToolbox()?.selectItemByPosition(index);
       setOperationError('');
     } catch (error) {
@@ -942,15 +1267,6 @@ export default function BlocklySection({
         if (blocklyWorkspaceRef.current) Blockly.svgResize(blocklyWorkspaceRef.current);
       });
     }
-  };
-
-  const toggleTerminal = () => {
-    setTerminalCollapsed((collapsed) => !collapsed);
-    requestAnimationFrame(() => {
-      if (blocklyWorkspaceRef.current) {
-        Blockly.svgResize(blocklyWorkspaceRef.current);
-      }
-    });
   };
 
   const toggleCodePanel = () => {
@@ -989,34 +1305,6 @@ export default function BlocklySection({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       setRightWidth(nextValue);
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp, { once: true });
-  };
-
-  const beginConsoleResize = (event) => {
-    if (window.innerWidth < 1280) return;
-    event.preventDefault();
-    const handle = event.currentTarget;
-    const startY = event.clientY;
-    let nextHeight = consoleHeight;
-    handle.classList.add('dragging');
-    const onMove = (moveEvent) => {
-      const maxHeight = Math.min(260, Math.floor(window.innerHeight * 0.32));
-      nextHeight = Math.max(
-        84,
-        Math.min(maxHeight, consoleHeight - (moveEvent.clientY - startY))
-      );
-      editorRef.current?.style.setProperty(
-        '--blockly-console-height',
-        `${nextHeight}px`
-      );
-    };
-    const onUp = () => {
-      handle.classList.remove('dragging');
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      setConsoleHeight(nextHeight);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp, { once: true });
@@ -1061,6 +1349,165 @@ export default function BlocklySection({
     setMode('blocks');
   };
 
+  const persistBackpackCode = async (workspace) => {
+    if (!workspace) return;
+    await emitWorkspaceCode(workspace);
+    await saveWorkspaceState(
+      Blockly.serialization.workspaces.save(workspace)
+    );
+  };
+
+  const handleSaveBlockToBackpack = async (block) => {
+    if (!block || block.isInFlyout) return;
+    const fallback = block.type || '积木片段';
+    const enteredName = window.prompt(
+      t('backpack.namePrompt'),
+      fallback
+    );
+    if (enteredName === null) return;
+
+    try {
+      const fragment = serializeBlockFragment(block);
+      const result = await saveBackpackItem({
+        kind: 'block',
+        name: normalizeBackpackName(enteredName, fallback),
+        language,
+        rootType: fragment.rootType,
+        blockCount: fragment.blockCount,
+        xml: fragment.xml
+      });
+      if (!result.ok) throw result.error;
+      setBackpackItems((current) =>
+        [result.item, ...current.filter((item) => item.id !== result.item.id)].sort(
+          (left, right) => right.updatedAt - left.updatedAt
+        )
+      );
+      showXmlDropNotice('success', t('backpack.saveSuccess'));
+    } catch (error) {
+      showXmlDropNotice(
+        'error',
+        `${t('backpack.saveFailed')}: ${error?.message || String(error)}`
+      );
+    }
+  };
+  saveBlockToBackpackRef.current = handleSaveBlockToBackpack;
+
+  const handleSaveProgramToBackpack = async () => {
+    const workspace = blocklyWorkspaceRef.current;
+    if (!workspace) {
+      setOperationError(t('save.noWorkspace'));
+      return;
+    }
+    const defaultName = `程序 ${new Date().toLocaleString()}`;
+    const enteredName = window.prompt(
+      t('backpack.programNamePrompt'),
+      defaultName
+    );
+    if (enteredName === null) return;
+
+    setBackpackBusy(true);
+    try {
+      const state = Blockly.serialization.workspaces.save(workspace);
+      const result = await saveBackpackItem({
+        kind: 'program',
+        name: normalizeBackpackName(enteredName, defaultName),
+        language,
+        blockCount: workspace.getAllBlocks(false).length,
+        code: code || '',
+        state
+      });
+      if (!result.ok) throw result.error;
+      setBackpackItems((current) =>
+        [result.item, ...current.filter((item) => item.id !== result.item.id)].sort(
+          (left, right) => right.updatedAt - left.updatedAt
+        )
+      );
+      showBackpackNotice('success', t('backpack.saveSuccess'));
+    } catch (error) {
+      showBackpackNotice(
+        'error',
+        `${t('backpack.saveFailed')}: ${error?.message || String(error)}`
+      );
+    } finally {
+      setBackpackBusy(false);
+    }
+  };
+
+  const handleInsertBackpackItem = async (item) => {
+    const workspace = blocklyWorkspaceRef.current;
+    if (!workspace) {
+      setOperationError(t('save.noWorkspace'));
+      return;
+    }
+
+    if (item.kind === 'program' && !window.confirm(t('backpack.replaceConfirm'))) {
+      return;
+    }
+
+    setBackpackBusy(true);
+    try {
+      if (item.kind === 'program') {
+        const blockTypes = collectSerializedBlockTypes(item.state);
+        await ensureMaixcam2BlocksForTypes(blockTypes, language);
+        const backup = Blockly.serialization.workspaces.save(workspace);
+        workspace.clear();
+        try {
+          Blockly.serialization.workspaces.load(item.state, workspace);
+        } catch (error) {
+          workspace.clear();
+          Blockly.serialization.workspaces.load(backup, workspace);
+          throw error;
+        }
+        workspace.clearUndo();
+        await persistBackpackCode(workspace);
+        requestAnimationFrame(() => resetWorkspaceView(workspace));
+      } else {
+        const blockTypes = collectXmlBlockTypes(item.xml);
+        await ensureMaixcam2BlocksForTypes(blockTypes, language);
+        const dom = Blockly.utils.xml.textToDom(item.xml);
+        const blockElement =
+          dom.documentElement?.tagName?.toLowerCase() === 'block'
+            ? dom.documentElement
+            : dom.querySelector('block');
+        if (!blockElement) throw new Error('积木片段为空');
+        const inserted = Blockly.Xml.domToBlock(blockElement, workspace);
+        inserted.moveBy(80, 80);
+        workspace.centerOnBlock(inserted.id);
+        workspace.getToolbox()?.clearSelection();
+        await persistBackpackCode(workspace);
+      }
+      setMode('blocks');
+      showBackpackNotice('success', t('backpack.inserted'));
+    } catch (error) {
+      showBackpackNotice(
+        'error',
+        `${t('backpack.saveFailed')}: ${error?.message || String(error)}`
+      );
+    } finally {
+      setBackpackBusy(false);
+    }
+  };
+
+  const handleDeleteBackpackItem = async (item) => {
+    if (!window.confirm(t('backpack.deleteConfirm'))) return;
+    setBackpackBusy(true);
+    try {
+      const result = await deleteBackpackItem(item.id);
+      if (!result.ok) throw result.error;
+      setBackpackItems((current) =>
+        current.filter((entry) => entry.id !== item.id)
+      );
+      showBackpackNotice('success', t('backpack.deleteSuccess'));
+    } catch (error) {
+      showBackpackNotice(
+        'error',
+        `${t('backpack.deleteFailed')}: ${error?.message || String(error)}`
+      );
+    } finally {
+      setBackpackBusy(false);
+    }
+  };
+
   return (
     <div id={id} className="h-full min-h-0 w-full">
       <div
@@ -1096,14 +1543,14 @@ export default function BlocklySection({
                 <FolderOpen aria-hidden="true" className="h-3 w-3" />
               </button>
             </div>
-            <label className="mt-3 flex items-center gap-2 rounded-[var(--radius-control)] border border-line bg-surface-sunken px-2.5 py-2 text-ink-dim">
+            <label className="mt-3 flex w-full items-center gap-2 rounded-[var(--radius-control)] border border-line bg-surface-sunken px-2.5 py-2 text-ink-dim">
               <Search aria-hidden="true" className="h-3.5 w-3.5" />
               <input
                 value={categoryQuery}
                 onChange={(event) => setCategoryQuery(event.target.value)}
                 placeholder={t('blockly.search')}
                 aria-label={t('blockly.searchAria')}
-                className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-ink-dim"
+                className="w-0 min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-ink-dim"
               />
             </label>
           </div>
@@ -1124,6 +1571,7 @@ export default function BlocklySection({
                     type="button"
                     onClick={() => handleGroupClick(category)}
                     title={category.name}
+                    data-toolbox-category={category.name}
                     aria-expanded={hasChildren ? expanded : undefined}
                     className={cx(
                       'flex min-h-9 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[12px] font-semibold transition-colors',
@@ -1148,7 +1596,9 @@ export default function BlocklySection({
                         strokeWidth={2}
                       />
                     </span>
-                    <span className="truncate">{category.name}</span>
+                    <span className="truncate" data-toolbox-label>
+                      {category.name}
+                    </span>
                     <span
                       className={cx(
                         'ml-auto text-line-strong transition-transform',
@@ -1178,6 +1628,7 @@ export default function BlocklySection({
                                 type="button"
                                 onClick={() => handleCategoryClick(child.index)}
                                 title={child.name}
+                                data-toolbox-subcategory={child.name}
                                 className={cx(
                                   'flex min-h-8 w-full items-center gap-2 rounded-r-[6px] border-l-[3px] px-3 text-left text-[12px] font-medium transition-colors',
                                   activeCategory === child.index && mode === 'blocks'
@@ -1199,7 +1650,12 @@ export default function BlocklySection({
                                     strokeWidth={2}
                                   />
                                 </span>
-                                <span className="min-w-0 truncate">{child.name}</span>
+                                <span
+                                  className="min-w-0 truncate"
+                                  data-toolbox-sublabel
+                                >
+                                  {child.name}
+                                </span>
                                 <span className="ml-auto font-mono text-[10px] text-ink-dim">
                                   {child.blockCount}
                                 </span>
@@ -1222,9 +1678,7 @@ export default function BlocklySection({
         </Panel>
 
         <div
-          ref={editorRef}
           className="blockly-editor-card blockly-editor-order overflow-hidden rounded-[var(--radius-box)] border border-line bg-surface"
-          style={{ '--blockly-console-height': `${consoleHeight}px` }}
         >
           <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3.5 py-1 sm:gap-x-5">
             <button
@@ -1270,6 +1724,52 @@ export default function BlocklySection({
                   {t('blockly.saveFailed')}
                 </span>
               )}
+              {conversionStatus && (
+                <span
+                  className="mr-1 max-w-[180px] truncate text-[11px] font-medium text-ok"
+                  title={t('blockly.conversionSummary', {
+                    total: conversionStatus.totalBlocks,
+                    custom: conversionStatus.customBlocks
+                  })}
+                >
+                  {t('blockly.conversionSummary', {
+                    total: conversionStatus.totalBlocks,
+                    custom: conversionStatus.customBlocks
+                  })}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const xml = workspaceApiRef.current?.getXml?.() || '';
+                  if (
+                    !String(code || '').trim() &&
+                    !String(xml).includes('<block')
+                  ) {
+                    setOperationError(t('square.needProgram'));
+                    return;
+                  }
+                  setOperationError('');
+                  setShowShareModal(true);
+                }}
+                className="rounded-[6px] border border-line p-2 text-ink-soft hover:bg-surface-sunken"
+                aria-label={t('square.shareProgram')}
+                title={t('square.shareProgram')}
+              >
+                <Share2 aria-hidden="true" className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBackpackOpen(true);
+                  setBackpackNotice(null);
+                }}
+                className="rounded-[6px] border border-line p-2 text-ink-soft hover:bg-surface-sunken"
+                aria-label={t('backpack.title')}
+                title={t('backpack.title')}
+              >
+                <BookMarked aria-hidden="true" className="h-4 w-4" />
+              </button>
               <button
                 type="button"
                 onClick={handleDownloadXml}
@@ -1534,107 +2034,6 @@ export default function BlocklySection({
               </div>
             )}
           </div>
-
-          {!terminalCollapsed && (
-            <div
-              className="blockly-console-resizer"
-              onPointerDown={beginConsoleResize}
-              title={t('blockly.dragTerminal')}
-            />
-          )}
-          <div
-            id="blockly-terminal"
-            className={cx(
-              'blockly-console flex flex-col overflow-hidden border-t border-console-line bg-console',
-              terminalCollapsed && 'is-collapsed'
-            )}
-          >
-            <div className="flex items-center gap-3 border-b border-console-line bg-console-raised px-3 py-2">
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-console-text">
-                <Terminal aria-hidden="true" className="h-4 w-4 text-console-accent" />
-                {t('blockly.terminal')}
-              </span>
-              <span className="text-[12px] font-semibold text-console-dim">
-                {t('blockly.output')}
-              </span>
-              <button
-                type="button"
-                onClick={toggleTerminal}
-                aria-expanded={!terminalCollapsed}
-                title={
-                  terminalCollapsed
-                    ? t('blockly.expandTerminal')
-                    : t('blockly.collapseTerminal')
-                }
-                className="ml-auto inline-flex items-center gap-1 text-[11px] text-console-dim hover:text-console-text"
-              >
-                {terminalCollapsed ? (
-                  <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
-                )}
-                {terminalCollapsed
-                  ? t('blockly.expandTerminal')
-                  : t('blockly.collapseTerminal')}
-              </button>
-              <button
-                type="button"
-                onClick={onClearLogs}
-                className="inline-flex items-center gap-1 text-[11px] text-console-dim hover:text-console-text"
-              >
-                <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                {t('blockly.clear')}
-              </button>
-            </div>
-            {!terminalCollapsed && (
-              <>
-                <div
-                  ref={terminalContainerRef}
-                  className="console-scroll min-h-0 flex-1 overflow-y-auto bg-console-deep px-3 py-2 font-mono text-[11px] leading-relaxed"
-                  role="log"
-                  aria-live="polite"
-                >
-                  {terminalLogs.length ? (
-                    terminalLogs.map((log, index) => (
-                      <div key={index} className="break-all">
-                        <span className="mr-2 text-console-dim">[{log.time}]</span>
-                        <span className={LOG_TONE_CLASS[log.type] || LOG_TONE_CLASS.info}>
-                          {log.text}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <span className="text-console-dim">{t('blockly.noOutput')}</span>
-                  )}
-                </div>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    onSendCommand();
-                  }}
-                  className="flex items-center gap-2 border-t border-console-line bg-console-raised px-3 py-2"
-                >
-                  <span className="shrink-0 font-mono text-[11px] font-bold text-console-accent">
-                    root@cocopi:{deviceCwd}#
-                  </span>
-                  <input
-                    value={replInput}
-                    onChange={(event) => onReplInputChange(event.target.value)}
-                    placeholder={t('blockly.shellPlaceholder')}
-                    aria-label={t('blockly.shellAria')}
-                    className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-console-text outline-none placeholder:text-console-dim"
-                  />
-                  <button
-                    type="submit"
-                    aria-label={t('blockly.sendCommand')}
-                    className="rounded-[5px] bg-accent p-1.5 text-white"
-                  >
-                    <Send aria-hidden="true" className="h-3.5 w-3.5" />
-                  </button>
-                </form>
-              </>
-            )}
-          </div>
         </div>
 
         <div
@@ -1644,75 +2043,27 @@ export default function BlocklySection({
         />
 
         <div className="blockly-right-order flex min-w-0 flex-col gap-3">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-box)] border border-console-line bg-console">
-            <div className="flex min-h-12 items-center justify-between gap-2 border-b border-console-line bg-console-raised px-3">
-              <span className="flex items-center gap-2 font-mono text-[12px] font-semibold text-console-text">
-                <Code2 aria-hidden="true" className="h-4 w-4 text-console-accent" />
-                {t('blockly.pythonSource')}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handleDownloadPython}
-                  aria-label={t('blockly.downloadPython')}
-                  title={t('blockly.downloadPython')}
-                  className="rounded-[5px] p-1.5 text-console-dim hover:bg-console hover:text-console-text"
-                >
-                  <Download aria-hidden="true" className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  aria-label={copied ? t('blockly.copied') : t('blockly.copy')}
-                  title={copied ? t('blockly.copied') : t('blockly.copy')}
-                  className="rounded-[5px] p-1.5 text-console-dim hover:bg-console hover:text-console-text"
-                >
-                  {copied ? (
-                    <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                  ) : (
-                    <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCodeEditable((value) => !value)}
-                  aria-pressed={codeEditable}
-                  className="inline-flex items-center gap-2 text-[11px] font-semibold text-console-dim"
-                >
-                  {codeEditable ? (
-                    <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                  ) : (
-                    <Lock aria-hidden="true" className="h-3.5 w-3.5" />
-                  )}
-                  {codeEditable ? t('blockly.editable') : t('blockly.readOnly')}
-                  <span
-                    className={cx(
-                      'relative h-4 w-8 rounded-full transition-colors',
-                      codeEditable ? 'bg-accent' : 'bg-console-line'
-                    )}
-                  >
-                    <span
-                      className={cx(
-                        'absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform',
-                        codeEditable ? 'translate-x-[18px]' : 'translate-x-0.5'
-                      )}
-                    />
-                  </span>
-                </button>
-              </div>
-            </div>
-            <textarea
-              value={code || ''}
-              onChange={handleCodeChange}
-              onKeyDown={handleCodeKeyDown}
-              readOnly={!codeEditable}
-              spellCheck={false}
-              aria-label={t('blockly.pythonSource')}
-              aria-readonly={!codeEditable}
-              className="blockly-python-area console-scroll min-h-0 flex-1 resize-none bg-console-deep p-3 font-mono text-[11px] leading-relaxed text-console-text outline-none read-only:cursor-default"
-              placeholder={t('blockly.codePlaceholder')}
-            />
-          </div>
+          <BlocklyInspectorPanel
+            code={code}
+            codeEditable={codeEditable}
+            onCodeChange={handleCodeChange}
+            onCodeKeyDown={handleCodeKeyDown}
+            onConvertCodeToBlocks={handleConvertCodeToBlocks}
+            isConvertingCode={isConvertingCode}
+            onDownloadPython={handleDownloadPython}
+            onCopy={handleCopy}
+            copied={copied}
+            onToggleCodeEditable={() => setCodeEditable((value) => !value)}
+            terminalLogs={terminalLogs}
+            terminalContainerRef={terminalContainerRef}
+            serialLogs={serialLogs}
+            deviceCwd={deviceCwd}
+            replInput={replInput}
+            onReplInputChange={onReplInputChange}
+            onSendCommand={onSendCommand}
+            onClearLogs={onClearLogs}
+            onClosePanel={toggleCodePanel}
+          />
 
           <Panel className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -1799,6 +2150,27 @@ export default function BlocklySection({
         groups={sampleGroups}
         onClose={() => setShowExamples(false)}
         onSelect={handleLoadSample}
+      />
+      <BlocklyBackpack
+        open={backpackOpen}
+        items={backpackItems}
+        busy={backpackBusy}
+        notice={backpackNotice}
+        onClose={() => setBackpackOpen(false)}
+        onSaveProgram={handleSaveProgramToBackpack}
+        onInsert={handleInsertBackpackItem}
+        onDelete={handleDeleteBackpackItem}
+      />
+      <AppSquareShareModal
+        open={showShareModal}
+        code={code}
+        aiPrompt={aiPrompt}
+        getWorkspaceXml={() => workspaceApiRef.current?.getXml?.() || ''}
+        onClose={() => setShowShareModal(false)}
+        onOpenSquare={() => {
+          setShowShareModal(false);
+          onOpenSquare?.();
+        }}
       />
     </div>
   );

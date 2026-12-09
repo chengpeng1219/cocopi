@@ -15,6 +15,16 @@ const GROUP_DEFINITIONS = [
         }
       },
       {
+        id: 'catHwBluetooth',
+        colour: '#3b6fb6',
+        patterns: [/^maixcam2_ble_/],
+        labels: {
+          'zh-hans': '蓝牙',
+          'zh-hant': '藍牙',
+          en: 'Bluetooth'
+        }
+      },
+      {
         id: 'catHwPower',
         colour: '#b45309',
         patterns: [
@@ -29,7 +39,10 @@ const GROUP_DEFINITIONS = [
       {
         id: 'catHwIo',
         colour: '#f28a2e',
-        patterns: [/^maixcam2_(touch|scroll)_/],
+        patterns: [
+          /^maixcam2_(touch|scroll)_/,
+          /^esp32_main_controller_io_/
+        ],
         labels: {
           'zh-hans': '输入 / 输出',
           'zh-hant': '輸入 / 輸出',
@@ -39,7 +52,10 @@ const GROUP_DEFINITIONS = [
       {
         id: 'catHwSensor',
         colour: '#54b885',
-        patterns: [/^maixcam2_imu_/],
+        patterns: [
+          /^maixcam2_imu_/,
+          /^esp32_main_controller_motion_/
+        ],
         labels: {
           'zh-hans': '传感器',
           'zh-hant': '感測器',
@@ -85,6 +101,16 @@ const GROUP_DEFINITIONS = [
           'zh-hant': '揚聲器',
           en: 'Speaker'
         }
+      },
+      {
+        id: 'catHwSystem',
+        colour: '#334155',
+        patterns: [/^ai_system_/],
+        labels: {
+          'zh-hans': '系统',
+          'zh-hant': '系統',
+          en: 'System'
+        }
       }
     ]
   },
@@ -114,6 +140,82 @@ const GROUP_DEFINITIONS = [
     ]
   },
   {
+    parentId: 'catIot',
+    children: [
+      {
+        id: 'catIotWifi',
+        colour: '#0f5f73',
+        patterns: [
+          /^esp32_main_controller_(wifi_|get_wifi_connection_status$)/
+        ],
+        labels: {
+          'zh-hans': 'Wi-Fi',
+          'zh-hant': 'Wi-Fi',
+          en: 'Wi-Fi'
+        }
+      },
+      {
+        id: 'catIotWeb',
+        colour: '#2f855a',
+        patterns: [
+          /^(v831_get_weather_|v831_set_city_and_time_new$)/,
+          /^esp32_network_http_/,
+          /^CocoRobo_get$/,
+          /^cocopi_email_send$/
+        ],
+        labels: {
+          'zh-hans': 'Web 服务',
+          'zh-hant': 'Web 服務',
+          en: 'Web services'
+        }
+      },
+      {
+        id: 'catIotCloud',
+        colour: '#1d4ed8',
+        patterns: [
+          /^(v831_service_cococloud|iot_service_cococloud_)/
+        ],
+        labels: {
+          'zh-hans': '云端',
+          'zh-hant': '雲端',
+          en: 'Cloud'
+        }
+      }
+    ]
+  },
+  {
+    parentId: 'catExtensions',
+    children: [
+      {
+        id: 'catExtLed',
+        colour: '#9a6700',
+        patterns: [
+          /^(esp32_main_controller_led_strip_|led_strip_)/,
+          /^iot_led_matrix_color_picker$/
+        ],
+        labels: {
+          'zh-hans': '灯带',
+          'zh-hant': '燈帶',
+          en: 'LED strip'
+        }
+      },
+      {
+        id: 'catExtSensor',
+        colour: '#4d7c0f',
+        patterns: [
+          /^esp32_main_controller_(set_buzzer|turn_off_buzzer)/,
+          /^v831_room_water_temperature$/,
+          /^v831_(set_)?real_time_clock$/
+        ],
+        labels: {
+          'zh-hans': '蜂鸣器与时钟',
+          'zh-hant': '蜂鳴器與時鐘',
+          en: 'Buzzer and clock'
+        }
+      }
+    ]
+  },
+  {
     parentId: 'AI',
     children: [
       {
@@ -122,7 +224,8 @@ const GROUP_DEFINITIONS = [
         patterns: [
           /^maixcam2_(cls|face|facelm|emotion|pose|seg|hand|gesture|obb|depth|ocr|posecls|track|bytetrack|yworld)_/,
           /^ai_model_/,
-          /^face_recognition_/
+          /^face_recognition_/,
+          /^Numpy_Neural_Network_/
         ],
         labels: {
           'zh-hans': 'AI 视觉',
@@ -153,7 +256,10 @@ const GROUP_DEFINITIONS = [
       {
         id: 'catAiAudio',
         colour: '#c24b87',
-        patterns: [/^maixcam2_(asr|whisper|tts|speech|kws|digit|lvcsr)_/],
+        patterns: [
+          /^maixcam2_(asr|whisper|tts|speech|kws|digit|lvcsr)_/,
+          /^speech_recognition_/
+        ],
         labels: {
           'zh-hans': 'AI 听觉',
           'zh-hant': 'AI 聽覺',
@@ -174,27 +280,60 @@ function labelFor(labels, language) {
   return labels[language] || labels.en || labels['zh-hans'];
 }
 
-export function getNestedCategoryDefinitions(parentId, language) {
+export function getNestedCategoryDefinitions(
+  parentId,
+  language,
+  { allowFourGigabyteModels = true } = {}
+) {
   const normalized = ['zh-hans', 'zh-hant', 'en'].includes(language)
     ? language
     : 'zh-hans';
   const group = GROUP_DEFINITIONS.find((item) => item.parentId === parentId);
   if (!group) return [];
-  return group.children.map((child) => ({
-    id: child.id,
-    name: labelFor(child.labels, normalized),
-    colour: getMaixcam2CategoryStyle(child.id).colour,
-    patterns: child.patterns
-  }));
+  return group.children
+    .filter(
+      (child) =>
+        allowFourGigabyteModels || child.id !== 'catAiCellular'
+    )
+    .map((child) => ({
+      id: child.id,
+      name: labelFor(child.labels, normalized),
+      colour: getMaixcam2CategoryStyle(child.id).colour,
+      patterns: child.patterns
+    }));
 }
 
-export function partitionNestedCategoryBlocks(parentId, blockTypes, language) {
-  const definitions = getNestedCategoryDefinitions(parentId, language);
+export function partitionNestedCategoryBlocks(
+  parentId,
+  blockTypes,
+  language,
+  options = {}
+) {
+  const definitions = getNestedCategoryDefinitions(
+    parentId,
+    language,
+    options
+  );
   if (definitions.length === 0) return [];
-  const remaining = new Set(blockTypes);
+  const allDefinitions = GROUP_DEFINITIONS.find(
+    (item) => item.parentId === parentId
+  )?.children || [];
+  const hiddenDefinitions =
+    options.allowFourGigabyteModels === false
+      ? allDefinitions.filter(
+          (definition) => definition.id === 'catAiCellular'
+        )
+      : [];
+  const visibleBlockTypes = blockTypes.filter(
+    (type) =>
+      !hiddenDefinitions.some((definition) =>
+        definition.patterns.some((pattern) => pattern.test(type))
+      )
+  );
+  const remaining = new Set(visibleBlockTypes);
   const groups = definitions.map((definition) => {
     const blocks = [];
-    for (const type of blockTypes) {
+    for (const type of visibleBlockTypes) {
       if (!remaining.has(type)) continue;
       if (definition.patterns.some((pattern) => pattern.test(type))) {
         blocks.push(type);
@@ -209,7 +348,7 @@ export function partitionNestedCategoryBlocks(parentId, blockTypes, language) {
       name: OTHER_LABELS[language] || OTHER_LABELS['zh-hans'],
       colour: getMaixcam2CategoryStyle(`${parentId}Other`).colour,
       patterns: [],
-      blocks: blockTypes.filter((type) => remaining.has(type))
+      blocks: visibleBlockTypes.filter((type) => remaining.has(type))
     });
   }
   return groups;

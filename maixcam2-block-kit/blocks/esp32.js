@@ -4455,7 +4455,6 @@ Blockly.Blocks['iot_service_thingspeak'] = {
             .appendField("Field 0");*/
         this.itemCount_ = 1;
         this.updateShape_();
-        this.setMutator(new Blockly.Mutator(['iot_service_thingspeak_create_with_item']));
         this.setColour(IOT_THINGSPEAK_COLOR);
         this.setPreviousStatement(true, null);
         this.setNextStatement(true, null);
@@ -5685,7 +5684,6 @@ Blockly.Blocks['iot_service_cococloud'] = {
             .appendField("Field 0");*/
         this.itemCount_ = 1;
         this.updateShape_();
-        this.setMutator(new Blockly.Mutator(['iot_service_cococloud_create_with_item']));
         this.setColour(COCOCLOUD_BLOCK_COLOR);
         this.setPreviousStatement(true, null);
         this.setNextStatement(true, null);
@@ -5835,7 +5833,6 @@ Blockly.Blocks['v831_service_cococloud'] = {
             .appendField("Field 0");*/
         this.itemCount_ = 1;
         this.updateShape_();
-        this.setMutator(new Blockly.Mutator(['iot_service_cococloud_create_with_item']));
         this.setColour(COCOCLOUD_BLOCK_COLOR);
         this.setPreviousStatement(true, null);
         this.setNextStatement(true, null);

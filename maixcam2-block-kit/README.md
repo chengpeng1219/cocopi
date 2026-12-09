@@ -6,14 +6,15 @@ runtime instead of replacing the target runtime with legacy compressed files.
 
 ## Contents
 
-- `blocks/`: cocopi2, screen, camera, audio, vision, IMU, LLM and speech block
-  definitions and Python generators.
+- `blocks/`: cocopi2, screen, camera, audio, vision, IMU, Bluetooth, LLM,
+  speech, serial, file, IoT and extension-module block definitions and Python
+  generators.
 - `runtime/`: generic legacy dependencies that are not already provided by the
   current Blockly runtime.
 - `i18n/messages.json`: messages used by the migrated blocks in Simplified
   Chinese, Hong Kong Traditional Chinese and English.
 - `toolbox.json`: filtered cocopi2 toolbox XML and the final block type list.
-- `samples/pi2/`: all 52 cocopi2 XML examples.
+- `samples/pi2/`: all 55 cocopi2 XML examples.
 - `samples/index.json`: grouped sample index used by the sample dialog.
 - `verification.json`: final migration checks.
 
@@ -49,13 +50,13 @@ npm run build
 
 The final browser verification found:
 
-- 16 toolbox categories;
-- 354 unique toolbox block types;
+- 19 toolbox categories;
+- 453 unique toolbox block types;
 - no missing block definitions;
 - no missing Python generators;
-- 52/52 samples loaded and generated Python;
-- 52/52 samples contained MaixPy API code;
-- 52/52 sample dialogs closed after loading;
+- 55/55 samples loaded and generated Python;
+- 55/55 samples contained MaixPy API code;
+- 55/55 sample dialogs closed after loading;
 - no browser runtime errors.
 
 ## Known Limitations
@@ -67,6 +68,10 @@ The final browser verification found:
 - AI examples use MaixPy preset model APIs. Large model files are not embedded
   in this repository and must exist in the device firmware or expected device
   model directory.
+- Bluetooth client blocks use the Linux BlueZ stack through `bleak`, and server
+  blocks use `bless`. Run `pip install bleak bless` on the device once, make
+  sure `bluetoothctl power on` succeeds, and replace the default Nordic UART
+  UUIDs when the target BLE device uses a different GATT layout.
 - Self-learning examples create runtime model/data files on the device; those
   generated files are not static sample assets.
 - The sample XML files reference local runtime output paths such as

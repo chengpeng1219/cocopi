@@ -1,4 +1,4 @@
-const VERSION = 'cocopi-portal-20261202-5';
+const VERSION = 'cocopi-portal-20261208-1';
 const SCOPE_URL = new URL(self.registration.scope);
 const APP_CACHE = `${VERSION}-app`;
 const STATIC_CACHE = `${VERSION}-static`;

@@ -6,6 +6,10 @@ import {
   buildSafeStopProgramScript,
   buildUploadProgramScript
 } from './maixRuntime.js';
+import {
+  COCOPI_HW_TOTAL_MARKER,
+  parseHardwareTotalBytes
+} from './deviceCapabilities.js';
 
 const SSH_EXEC_PATH = '/api/device/ssh/exec';
 const SSH_OK_MARKER = '__COCOPI_SSH_OK__';
@@ -72,7 +76,10 @@ export class DeviceSshClient {
   async connect(config) {
     this.config = normalizeConfig(config);
     const result = await this.request(
-      `printf '${SSH_OK_MARKER}\\n'; hostname; uname -a`,
+      `printf '${SSH_OK_MARKER}\\n'; hostname; uname -a; ` +
+        `python3 -c "from maix import sys; ` +
+        `print('${COCOPI_HW_TOTAL_MARKER}', ` +
+        `int(sys.memory_info().get('hw_total', 0)))" 2>/dev/null || true`,
       12_000
     );
     if (!String(result.stdout || '').includes(SSH_OK_MARKER)) {
@@ -80,13 +87,20 @@ export class DeviceSshClient {
       throw new Error(result.error || 'SSH 握手未返回预期结果');
     }
 
-    const lines = String(result.stdout || '')
+    const rawStdout = String(result.stdout || '');
+    const lines = rawStdout
       .split(/\r?\n/)
       .map((line) => line.trim())
-      .filter((line) => line && line !== SSH_OK_MARKER);
+      .filter(
+        (line) =>
+          line &&
+          line !== SSH_OK_MARKER &&
+          !line.startsWith(COCOPI_HW_TOTAL_MARKER)
+      );
     return {
       name: lines[0] || this.config.host,
-      banner: lines.slice(1).join(' | ')
+      banner: lines.slice(1).join(' | '),
+      hardwareTotalBytes: parseHardwareTotalBytes(rawStdout)
     };
   }
 

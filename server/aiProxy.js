@@ -2,7 +2,8 @@ import { MAIXPY_AI_SYSTEM_PROMPT } from '../src/data/maixpy.js';
 import { isIP } from 'node:net';
 import {
   validateMaixPyCode,
-  summarizeDeviceOutput
+  summarizeDeviceOutput,
+  repairKnownMaixPyIssues
 } from '../src/lib/maixpyValidator.js';
 import { validatePromptIntent } from '../src/lib/aiPromptIntent.js';
 import { buildKnowledgeContext } from './knowledge/index.js';
@@ -278,7 +279,9 @@ export async function handleAiRequest(req, res, { env = process.env } = {}) {
       config
     );
 
-    let code = extractPythonCode(result.content);
+    let code = repairKnownMaixPyIssues(
+      extractPythonCode(result.content)
+    ).code;
     let validation = validateMaixPyCode(code);
     let intentErrors = validatePromptIntent(prompt, code);
 
@@ -300,7 +303,9 @@ export async function handleAiRequest(req, res, { env = process.env } = {}) {
         ],
         config
       );
-      code = extractPythonCode(result.content);
+      code = repairKnownMaixPyIssues(
+        extractPythonCode(result.content)
+      ).code;
       validation = validateMaixPyCode(code);
       intentErrors = validatePromptIntent(prompt, code);
     }

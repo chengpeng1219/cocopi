@@ -1,0 +1,267 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <variables>
+    <variable id="bleCanvas">canvas</variable>
+  </variables>
+  <block type="ai_lcd_screeninit" x="20" y="20">
+    <field name="isScreen">False</field>
+    <next>
+      <block type="ai_lcd_createnonecarvas">
+        <field name="varitem" id="bleCanvas">canvas</field>
+        <value name="wh">
+          <block type="lcd_set_width_height">
+            <value name="WIDTH">
+              <shadow type="math_number">
+                <field name="NUM">640</field>
+              </shadow>
+            </value>
+            <value name="HEIGHT">
+              <shadow type="math_number">
+                <field name="NUM">480</field>
+              </shadow>
+            </value>
+          </block>
+        </value>
+        <next>
+          <block type="maixcam2_ble_power_on">
+            <next>
+              <block type="maixcam2_ble_scan">
+                <value name="SECONDS">
+                  <shadow type="math_number">
+                    <field name="NUM">3</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="maixcam2_ble_connect">
+                    <field name="ADDRESS_VALUE">AA:BB:CC:DD:EE:FF</field>
+                    <field name="SERVICE_VALUE">6e400001-b5a3-f393-e0a9-e50e24dcca9e</field>
+                    <field name="RX_VALUE">6e400002-b5a3-f393-e0a9-e50e24dcca9e</field>
+                    <field name="TX_VALUE">6e400003-b5a3-f393-e0a9-e50e24dcca9e</field>
+                    <next>
+                      <block type="controls_repeat_forever">
+                        <statement name="DO">
+                          <block type="ai_lcd_clearcanvas">
+                            <field name="varitem" id="bleCanvas">canvas</field>
+                            <next>
+                              <block type="ai_lcd_textcarvas">
+                                <field name="varitem" id="bleCanvas">canvas</field>
+                                <value name="POSA">
+                                  <block type="lcd_set_position">
+                                    <value name="POSX">
+                                      <shadow type="math_number">
+                                        <field name="NUM">30</field>
+                                      </shadow>
+                                    </value>
+                                    <value name="POSY">
+                                      <shadow type="math_number">
+                                        <field name="NUM">40</field>
+                                      </shadow>
+                                    </value>
+                                  </block>
+                                </value>
+                                <value name="CONTENT">
+                                  <block type="text">
+                                    <field name="TEXT">蓝牙接收示例</field>
+                                  </block>
+                                </value>
+                                <value name="COLOR">
+                                  <block type="lcd_set_color">
+                                    <field name="COLOR">#38bdf8</field>
+                                  </block>
+                                </value>
+                                <value name="Scale">
+                                  <shadow type="math_number">
+                                    <field name="NUM">2.4</field>
+                                  </shadow>
+                                </value>
+                                <next>
+                                  <block type="ai_lcd_textcarvas">
+                                    <field name="varitem" id="bleCanvas">canvas</field>
+                                    <value name="POSA">
+                                      <block type="lcd_set_position">
+                                        <value name="POSX">
+                                          <shadow type="math_number">
+                                            <field name="NUM">30</field>
+                                          </shadow>
+                                        </value>
+                                        <value name="POSY">
+                                          <shadow type="math_number">
+                                            <field name="NUM">110</field>
+                                          </shadow>
+                                        </value>
+                                      </block>
+                                    </value>
+                                    <value name="CONTENT">
+                                      <block type="text">
+                                        <field name="TEXT">请修改地址，然后用 BLE UART 工具发送文字</field>
+                                      </block>
+                                    </value>
+                                    <value name="COLOR">
+                                      <block type="lcd_set_color">
+                                        <field name="COLOR">#cbd5e1</field>
+                                      </block>
+                                    </value>
+                                    <value name="Scale">
+                                      <shadow type="math_number">
+                                        <field name="NUM">1.35</field>
+                                      </shadow>
+                                    </value>
+                                    <next>
+                                      <block type="controls_if">
+                                        <mutation else="1"></mutation>
+                                        <value name="IF0">
+                                          <block type="maixcam2_ble_connected"></block>
+                                        </value>
+                                        <statement name="DO0">
+                                          <block type="ai_lcd_textcarvas">
+                                            <field name="varitem" id="bleCanvas">canvas</field>
+                                            <value name="POSA">
+                                              <block type="lcd_set_position">
+                                                <value name="POSX">
+                                                  <shadow type="math_number">
+                                                    <field name="NUM">30</field>
+                                                  </shadow>
+                                                </value>
+                                                <value name="POSY">
+                                                  <shadow type="math_number">
+                                                    <field name="NUM">190</field>
+                                                  </shadow>
+                                                </value>
+                                              </block>
+                                            </value>
+                                            <value name="CONTENT">
+                                              <block type="text">
+                                                <field name="TEXT">已连接，等待通知数据</field>
+                                              </block>
+                                            </value>
+                                            <value name="COLOR">
+                                              <block type="lcd_set_color">
+                                                <field name="COLOR">#4ade80</field>
+                                              </block>
+                                            </value>
+                                            <value name="Scale">
+                                              <shadow type="math_number">
+                                                <field name="NUM">1.5</field>
+                                              </shadow>
+                                            </value>
+                                            <next>
+                                              <block type="controls_if">
+                                                <value name="IF0">
+                                                  <block type="maixcam2_ble_has_data"></block>
+                                                </value>
+                                                <statement name="DO0">
+                                                  <block type="ai_lcd_textcarvas">
+                                                    <field name="varitem" id="bleCanvas">canvas</field>
+                                                    <value name="POSA">
+                                                      <block type="lcd_set_position">
+                                                        <value name="POSX">
+                                                          <shadow type="math_number">
+                                                            <field name="NUM">30</field>
+                                                          </shadow>
+                                                        </value>
+                                                        <value name="POSY">
+                                                          <shadow type="math_number">
+                                                            <field name="NUM">270</field>
+                                                          </shadow>
+                                                        </value>
+                                                      </block>
+                                                    </value>
+                                                    <value name="CONTENT">
+                                                      <block type="text_join">
+                                                        <mutation items="2"></mutation>
+                                                        <value name="ADD0">
+                                                          <block type="text">
+                                                            <field name="TEXT">收到：</field>
+                                                          </block>
+                                                        </value>
+                                                        <value name="ADD1">
+                                                          <block type="maixcam2_ble_receive"></block>
+                                                        </value>
+                                                      </block>
+                                                    </value>
+                                                    <value name="COLOR">
+                                                      <block type="lcd_set_color">
+                                                        <field name="COLOR">#facc15</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="Scale">
+                                                      <shadow type="math_number">
+                                                        <field name="NUM">1.8</field>
+                                                      </shadow>
+                                                    </value>
+                                                    <next>
+                                                      <block type="maixcam2_ble_clear_receive"></block>
+                                                    </next>
+                                                  </block>
+                                                </statement>
+                                              </block>
+                                            </next>
+                                          </block>
+                                        </statement>
+                                        <statement name="ELSE">
+                                          <block type="ai_lcd_textcarvas">
+                                            <field name="varitem" id="bleCanvas">canvas</field>
+                                            <value name="POSA">
+                                              <block type="lcd_set_position">
+                                                <value name="POSX">
+                                                  <shadow type="math_number">
+                                                    <field name="NUM">30</field>
+                                                  </shadow>
+                                                </value>
+                                                <value name="POSY">
+                                                  <shadow type="math_number">
+                                                    <field name="NUM">190</field>
+                                                  </shadow>
+                                                </value>
+                                              </block>
+                                            </value>
+                                            <value name="CONTENT">
+                                              <block type="text">
+                                                <field name="TEXT">未连接，请检查地址和三个 UUID</field>
+                                              </block>
+                                            </value>
+                                            <value name="COLOR">
+                                              <block type="lcd_set_color">
+                                                <field name="COLOR">#f87171</field>
+                                              </block>
+                                            </value>
+                                            <value name="Scale">
+                                              <shadow type="math_number">
+                                                <field name="NUM">1.45</field>
+                                              </shadow>
+                                            </value>
+                                          </block>
+                                        </statement>
+                                        <next>
+                                          <block type="ai_lcd_showcarvas_set_display">
+                                            <field name="varitem" id="bleCanvas">canvas</field>
+                                            <next>
+                                              <block type="time_delay">
+                                                <value name="DELAY_TIME_MILI">
+                                                  <block type="math_number">
+                                                    <field name="NUM">50</field>
+                                                  </block>
+                                                </value>
+                                              </block>
+                                            </next>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </statement>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

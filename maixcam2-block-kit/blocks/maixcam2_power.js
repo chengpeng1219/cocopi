@@ -1,33 +1,62 @@
 const COCOPI_POWER_COLOUR = '#b45309';
 const COCOPI_POWER_SERVO_ICON = '/blockly-media/power-servo.svg';
 const COCOPI_POWER_MOTOR_ICON = '/blockly-media/power-motor.svg';
+const COCOPI_MOTOR_PCA = {
+  M1: { address: 0x41, motorId: 'F' },
+  M2: { address: 0x41, motorId: 'E' },
+  M3: { address: 0x40, motorId: 'C' },
+  M4: { address: 0x40, motorId: 'D' },
+  M5: { address: 0x40, motorId: 'E' },
+  M6: { address: 0x40, motorId: 'F' }
+};
 
 function cocopiPowerBaseDefinitions() {
-  Blockly.Python.definitions_['cocopi_power_import_smbus2'] =
-    'import smbus2';
-  Blockly.Python.definitions_['cocopi_power_import_time'] = 'import time';
-  Blockly.Python.definitions_['cocopi_power_import_sys'] = `import sys
-sys.path.append("/root/")`;
-  Blockly.Python.definitions_['cocopi_power_app_ready'] =
-    'print("[APP_READY]")';
+  Blockly.Python.definitions_['cocopi_power_runtime'] = `import time
+_COCOPI_POWER_PCAS = {}
+
+def _cocopi_get_pca(address=0x40):
+    from CocoPi import PCA9685, i2c_bus
+    pca = _COCOPI_POWER_PCAS.get(address)
+    if pca is None:
+        pca = PCA9685(
+            i2c_bus,
+            freq=400,
+            min_us=460,
+            max_us=2400,
+            address=address,
+        )
+        _COCOPI_POWER_PCAS[address] = pca
+    return pca
+`;
 }
 
 function cocopiPowerServoDefinitions() {
   cocopiPowerBaseDefinitions();
-  Blockly.Python.definitions_['cocopi_power_import_pca'] =
-    'from CocoPi import PCA9685, extServo, i2c_bus';
-  Blockly.Python.definitions_['cocopi_power_servo_pca'] =
-    '_ext_pca = PCA9685(i2c_bus, freq=400, min_us=460, max_us=2400, address=0x40)';
+  Blockly.Python.definitions_['cocopi_power_servo_runtime'] = `_COCOPI_POWER_SERVOS = {}
+
+def _cocopi_get_servo(channel):
+    from CocoPi import extServo
+    servo = _COCOPI_POWER_SERVOS.get(channel)
+    if servo is None:
+        servo = extServo(_cocopi_get_pca(0x40), channel)
+        _COCOPI_POWER_SERVOS[channel] = servo
+    return servo
+`;
 }
 
 function cocopiPowerMotorDefinitions() {
   cocopiPowerBaseDefinitions();
-  Blockly.Python.definitions_['cocopi_power_import_pca'] =
-    'from CocoPi import PCA9685, extServo, i2c_bus';
-  Blockly.Python.definitions_['cocopi_power_import_motor'] =
-    'from CocoPi import extDcMotor';
-  Blockly.Python.definitions_['cocopi_power_motor_pca'] =
-    '_ext_pca_m12 = PCA9685(i2c_bus, freq=400, min_us=460, max_us=2400, address=0x41)';
+  Blockly.Python.definitions_['cocopi_power_motor_runtime'] = `_COCOPI_POWER_MOTORS = {}
+
+def _cocopi_get_motor(address, motor_id):
+    from CocoPi import extDcMotor
+    key = (address, motor_id)
+    motor = _COCOPI_POWER_MOTORS.get(key)
+    if motor is None:
+        motor = extDcMotor(_cocopi_get_pca(address), motor_id)
+        _COCOPI_POWER_MOTORS[key] = motor
+    return motor
+`;
 }
 
 Blockly.Blocks.extension_servo_setup_on_ai = {
@@ -82,8 +111,7 @@ Blockly.Python.extension_servo_write_on_ai = function (block) {
   var degree =
     Blockly.Python.valueToCode(block, 'degree', Blockly.Python.ORDER_ATOMIC) ||
     '90';
-  return `${pin} = extServo(_ext_pca, ${channel})
-${pin}.position(${degree})
+  return `_cocopi_get_servo(${channel}).position(${degree})
 `;
 };
 
@@ -149,11 +177,11 @@ Blockly.Python.ai_motor_run = function (block) {
   cocopiPowerMotorDefinitions();
   var port = block.getFieldValue('motor_type');
   var direction = block.getFieldValue('direction');
-  var motorDirection = direction === 'neg' ? 'B' : 'F';
+  var motor = COCOPI_MOTOR_PCA[port] || COCOPI_MOTOR_PCA.M6;
   var speed =
     Blockly.Python.valueToCode(block, 'speed', Blockly.Python.ORDER_ATOMIC) ||
     '150';
-  return `${port} = extDcMotor(_ext_pca_m12, ${JSON.stringify(motorDirection)})
-${port}.speedControl(${speed})
+  var signedSpeed = direction === 'neg' ? `-abs(${speed})` : `abs(${speed})`;
+  return `_cocopi_get_motor(${motor.address}, ${JSON.stringify(motor.motorId)}).speedControl(${signedSpeed})
 `;
 };

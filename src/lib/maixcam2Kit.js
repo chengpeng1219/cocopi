@@ -1,6 +1,58 @@
 import * as Blockly from 'blockly';
 import 'blockly/blocks';
 import { pythonGenerator } from 'blockly/python';
+
+if (!pythonGenerator.__cocopiVariableInitPatched) {
+  const originalInit = pythonGenerator.init.bind(pythonGenerator);
+  pythonGenerator.init = function initWithConvertedVariableSupport(workspace) {
+    originalInit(workspace);
+    const convertedWorkspace =
+      workspace?.__cocopiSkipVariableInitialization ||
+      workspace
+        ?.getAllBlocks?.(false)
+        ?.some((block) => block.type.startsWith('custom_python_'));
+    if (convertedWorkspace) {
+      delete this.definitions_.variables;
+    }
+  };
+  pythonGenerator.__cocopiVariableInitPatched = true;
+}
+
+for (const procedureType of [
+  'procedures_defreturn',
+  'procedures_defnoreturn'
+]) {
+  const originalProcedureGenerator = pythonGenerator.forBlock[procedureType];
+  if (
+    typeof originalProcedureGenerator === 'function' &&
+    !originalProcedureGenerator.__cocopiGlobalPatch
+  ) {
+    const patchedProcedureGenerator = function patchedProcedureGenerator(
+      block,
+      generator
+    ) {
+      const result = originalProcedureGenerator.call(this, block, generator);
+      const convertedWorkspace =
+        block.workspace?.__cocopiSkipVariableInitialization ||
+        block.workspace
+          ?.getAllBlocks?.(false)
+          ?.some((item) => item.type.startsWith('custom_python_'));
+      if (convertedWorkspace) {
+        for (const [key, value] of Object.entries(generator.definitions_)) {
+          if (key.startsWith('%') && typeof value === 'string') {
+            generator.definitions_[key] = value.replace(
+              /^\s*global [^\n]*\n/gm,
+              ''
+            );
+          }
+        }
+      }
+      return result;
+    };
+    patchedProcedureGenerator.__cocopiGlobalPatch = true;
+    pythonGenerator.forBlock[procedureType] = patchedProcedureGenerator;
+  }
+}
 import {
   buildMaixPythonPreamble,
   collectMaixCodeCapabilities,
@@ -62,13 +114,17 @@ const BLOCK_SOURCE_LOADERS = {
   nn: () => import('../../maixcam2-block-kit/blocks/maixcam2_nn.js?raw'),
   io: () => import('../../maixcam2-block-kit/blocks/maixcam2_io.js?raw'),
   imu: () => import('../../maixcam2-block-kit/blocks/maixcam2_imu.js?raw'),
+  bluetooth: () =>
+    import('../../maixcam2-block-kit/blocks/maixcam2_bluetooth.js?raw'),
   llm: () => import('../../maixcam2-block-kit/blocks/maixcam2_llm.js?raw'),
   llm4g: () => import('../../maixcam2-block-kit/blocks/maixcam2_llm4g.js?raw'),
   sd4g: () => import('../../maixcam2-block-kit/blocks/maixcam2_sd4g.js?raw'),
   speech: () =>
     import('../../maixcam2-block-kit/blocks/maixcam2_speech.js?raw'),
   power: () =>
-    import('../../maixcam2-block-kit/blocks/maixcam2_power.js?raw')
+    import('../../maixcam2-block-kit/blocks/maixcam2_power.js?raw'),
+  extension: () =>
+    import('../../maixcam2-block-kit/blocks/maixcam2_extension.js?raw')
 };
 
 const CORE_SOURCE_IDS = [
@@ -83,11 +139,28 @@ const CORE_SOURCE_IDS = [
 ];
 
 const CATEGORY_SOURCE_IDS = {
-  catAI: ['ai', 'io', 'imu', 'screen', 'camera', 'audio', 'power'],
+  catAI: [
+    'ai',
+    'esp32',
+    'io',
+    'imu',
+    'bluetooth',
+    'screen',
+    'camera',
+    'audio',
+    'power'
+  ],
   ExtendedFunction: ['ai', 'screen'],
   AI: ['ai', 'nn', 'llm', 'llm4g', 'sd4g', 'speech'],
+  catAiVision: ['ai', 'nn'],
+  catAiLlm: ['llm'],
+  catAiCellular: ['llm4g', 'sd4g'],
+  catAiAudio: ['llm', 'speech'],
   catTime: ['esp32'],
-  catSerialComm: []
+  catSerialComm: ['esp32', 'extension'],
+  catFiles: ['esp32'],
+  catIot: ['esp32'],
+  catExtensions: ['esp32', 'extension']
 };
 
 const COMPAT_LABELS = {
@@ -104,6 +177,10 @@ const COMPAT_LABELS = {
     dictOpen: '字典 {',
     codeBlock: '代码块',
     codeExpression: '代码表达式',
+    customPythonStatement: 'Python 自定义积木',
+    customPythonExpression: 'Python 自定义表达式',
+    customPythonLoop: 'Python while 循环',
+    customPythonCondition: '条件',
     keepDecimal: '保留 %2 的 %1 位小数',
     returnValue: '返回 %1',
     typeOf: '%1 的类型',
@@ -145,6 +222,10 @@ const COMPAT_LABELS = {
     dictOpen: '字典 {',
     codeBlock: '程式碼區塊',
     codeExpression: '程式碼運算式',
+    customPythonStatement: 'Python 自訂積木',
+    customPythonExpression: 'Python 自訂運算式',
+    customPythonLoop: 'Python while 迴圈',
+    customPythonCondition: '條件',
     keepDecimal: '保留 %2 的 %1 位小數',
     returnValue: '回傳 %1',
     typeOf: '%1 的類型',
@@ -186,6 +267,10 @@ const COMPAT_LABELS = {
     dictOpen: 'dict {',
     codeBlock: 'Code block',
     codeExpression: 'Code expression',
+    customPythonStatement: 'Custom Python block',
+    customPythonExpression: 'Custom Python expression',
+    customPythonLoop: 'Python while loop',
+    customPythonCondition: 'Condition',
     keepDecimal: 'keep %1 decimal places for %2',
     returnValue: 'return %1',
     typeOf: 'type of %1',
@@ -241,7 +326,11 @@ const TOOLBOX_LABELS = {
     Python: 'Python',
     Time: '时间',
     时间: '时间',
-    串口打印: '串口打印',
+    串口打印: '串口通信',
+    串口通信: '串口通信',
+    文件: '文件',
+    物联网: '物联网',
+    扩展模块: '扩展模块',
     动力: '动力',
     'cocopi2 设备': '基础硬件',
     媒体处理: '媒体处理',
@@ -271,7 +360,11 @@ const TOOLBOX_LABELS = {
     Python: 'Python',
     Time: '時間',
     时间: '時間',
-    串口打印: '串口列印',
+    串口打印: '串口通訊',
+    串口通信: '串口通訊',
+    文件: '檔案',
+    物联网: '物聯網',
+    扩展模块: '擴充模組',
     动力: '動力',
     'cocopi2 设备': '基礎硬體',
     媒体处理: '媒體處理',
@@ -301,7 +394,11 @@ const TOOLBOX_LABELS = {
     Python: 'Python',
     Time: 'Time',
     时间: 'Time',
-    串口打印: 'Serial print',
+    串口打印: 'Serial',
+    串口通信: 'Serial',
+    文件: 'Files',
+    物联网: 'IoT',
+    扩展模块: 'Extensions',
     动力: 'Power',
     'cocopi2 设备': 'Basic hardware',
     媒体处理: 'Media',
@@ -314,6 +411,53 @@ const COCOPI_POWER_BLOCK_TYPES = [
   'extension_servo_write_on_ai',
   'ai_motor_setup',
   'ai_motor_run'
+];
+
+const COCOPI_SINGLETON_GUARD_MARKER = '# cocopi2 singleton guard';
+const COCOPI_SINGLETON_GUARD = `${COCOPI_SINGLETON_GUARD_MARKER}
+import fcntl as _cocopi_lock_fcntl
+import os as _cocopi_lock_os
+
+_COCOPI_PROGRAM_LOCK_PATH = "/tmp/cocopi2-user-program.lock"
+_COCOPI_PROGRAM_LOCK = open(_COCOPI_PROGRAM_LOCK_PATH, "a+")
+try:
+    _cocopi_lock_fcntl.flock(
+        _COCOPI_PROGRAM_LOCK.fileno(),
+        _cocopi_lock_fcntl.LOCK_EX | _cocopi_lock_fcntl.LOCK_NB,
+    )
+except BlockingIOError:
+    print(
+        "[COCOPI] another cocopi2 program is already running",
+        flush=True,
+    )
+    _COCOPI_PROGRAM_LOCK.close()
+    raise SystemExit(75)
+`;
+
+function withCocopiSingletonGuard(code) {
+  if (!code || code.includes(COCOPI_SINGLETON_GUARD_MARKER)) return code;
+  return `${COCOPI_SINGLETON_GUARD}\n${code}`;
+}
+const COCOPI_BLUETOOTH_BLOCK_TYPES = [
+  'maixcam2_ble_power_on',
+  'maixcam2_ble_scan',
+  'maixcam2_ble_device_count',
+  'maixcam2_ble_device_address',
+  'maixcam2_ble_connect',
+  'maixcam2_ble_disconnect',
+  'maixcam2_ble_send',
+  'maixcam2_ble_receive',
+  'maixcam2_ble_has_data',
+  'maixcam2_ble_clear_receive',
+  'maixcam2_ble_connected',
+  'maixcam2_ble_server_start',
+  'maixcam2_ble_server_stop',
+  'maixcam2_ble_server_connected',
+  'maixcam2_ble_server_advertising',
+  'maixcam2_ble_server_send',
+  'maixcam2_ble_server_receive',
+  'maixcam2_ble_server_has_data',
+  'maixcam2_ble_server_clear_receive'
 ];
 
 let initialized = false;
@@ -714,6 +858,58 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
       this.setColour(Blockly.Blocks.utility.HUE);
     }
   };
+  Blockly.Blocks.custom_python_statement = {
+    init() {
+      this.appendDummyInput()
+        .appendField(labels.customPythonStatement)
+        .appendField(new Blockly.FieldLabel(''), 'PREVIEW');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setColour('#475569');
+      this.setTooltip('保存无法映射为原生积木的 Python 语句。');
+      this.cocopiCode = '';
+    },
+    saveExtraState() {
+      return { code: this.cocopiCode || '' };
+    },
+    loadExtraState(state) {
+      this.cocopiCode = String(state?.code || '');
+      const preview =
+        this.cocopiCode.split(/\r?\n/).find((line) => line.trim()) || '';
+      this.setFieldValue(preview.slice(0, 70), 'PREVIEW');
+    }
+  };
+  Blockly.Blocks.custom_python_expression = {
+    init() {
+      this.appendDummyInput()
+        .appendField(labels.customPythonExpression)
+        .appendField(new Blockly.FieldLabel(''), 'PREVIEW');
+      this.setOutput(true, null);
+      this.setColour('#475569');
+      this.setTooltip('保存无法映射为原生积木的 Python 表达式。');
+      this.cocopiCode = '';
+    },
+    saveExtraState() {
+      return { code: this.cocopiCode || '' };
+    },
+    loadExtraState(state) {
+      this.cocopiCode = String(state?.code || '');
+      this.setFieldValue(this.cocopiCode.slice(0, 70), 'PREVIEW');
+    }
+  };
+  Blockly.Blocks.custom_python_loop = {
+    init() {
+      this.appendDummyInput()
+        .appendField(labels.customPythonLoop)
+        .appendField(new Blockly.FieldLabel(labels.customPythonCondition))
+        .appendField(new Blockly.FieldTextInput('True'), 'CONDITION');
+      this.appendStatementInput('DO');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setColour('#475569');
+      this.setTooltip('保留原始 while 条件，并把循环体中的可识别语句转换为积木。');
+    }
+  };
   Blockly.Blocks.math_keep_decimal = {
     init() {
       this.jsonInit({
@@ -1019,6 +1215,22 @@ function defineCompatibilityBlocks(language = 'zh-hans') {
     block.getFieldValue('TEXT') || '',
     pythonGenerator.ORDER_ATOMIC
   ];
+  pythonGenerator.forBlock.custom_python_statement ||= (block) => {
+    const code = String(block.cocopiCode || '').trimEnd();
+    return code ? `${code}\n` : '';
+  };
+  pythonGenerator.forBlock.custom_python_expression ||= (block) => [
+    String(block.cocopiCode || '').trim() || 'None',
+    pythonGenerator.ORDER_ATOMIC
+  ];
+  pythonGenerator.forBlock.custom_python_loop ||= (block, generator) => {
+    const condition = String(
+      block.getFieldValue('CONDITION') || 'True'
+    ).trim();
+    const body =
+      generator.statementToCode(block, 'DO') || `${generator.INDENT}pass\n`;
+    return `while ${condition}:\n${body}\n`;
+  };
   Blockly.Blocks.controls_repeat_forever = {
     init() {
       this.appendDummyInput().appendField(labels.repeatForever);
@@ -1092,7 +1304,75 @@ function addPowerBlocksToToolbox(root) {
   }
 }
 
-function addNestedToolboxCategories(root, language) {
+function addBluetoothBlocksToToolbox(root) {
+  const document = root.ownerDocument;
+  const hardwareCategory = Array.from(root.children).find(
+    (node) =>
+      node.nodeName.toLowerCase() === 'category' &&
+      node.getAttribute('id') === 'catAI'
+  );
+  if (!hardwareCategory) return;
+
+  const existingTypes = new Set(
+    Array.from(hardwareCategory.children)
+      .filter((node) => node.nodeName.toLowerCase() === 'block')
+      .map((node) => node.getAttribute('type'))
+  );
+  const fieldDefaults = {
+    maixcam2_ble_connect: {
+      ADDRESS_VALUE: 'AA:BB:CC:DD:EE:FF',
+      SERVICE_VALUE: '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      RX_VALUE: '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+      TX_VALUE: '6e400003-b5a3-f393-e0a9-e50e24dcca9e'
+    },
+    maixcam2_ble_send: {
+      NEWLINE: 'FALSE'
+    },
+    maixcam2_ble_server_start: {
+      NAME_VALUE: 'cocopi2-BLE',
+      SERVICE_VALUE: '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      RX_VALUE: '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+      TX_VALUE: '6e400003-b5a3-f393-e0a9-e50e24dcca9e'
+    },
+    maixcam2_ble_server_send: {
+      NEWLINE: 'FALSE'
+    }
+  };
+  const shadowDefaults = {
+    maixcam2_ble_scan: { name: 'SECONDS', type: 'math_number', field: 'NUM', value: '3' },
+    maixcam2_ble_device_address: { name: 'INDEX', type: 'math_number', field: 'NUM', value: '0' },
+    maixcam2_ble_send: { name: 'TEXT', type: 'text', field: 'TEXT', value: 'Hello' },
+    maixcam2_ble_server_send: { name: 'TEXT', type: 'text', field: 'TEXT', value: 'Hello from server' }
+  };
+
+  for (const type of COCOPI_BLUETOOTH_BLOCK_TYPES) {
+    if (existingTypes.has(type)) continue;
+    const block = document.createElement('block');
+    block.setAttribute('type', type);
+    for (const [name, value] of Object.entries(fieldDefaults[type] || {})) {
+      const field = document.createElement('field');
+      field.setAttribute('name', name);
+      field.textContent = value;
+      block.appendChild(field);
+    }
+    const shadowDefault = shadowDefaults[type];
+    if (shadowDefault) {
+      const value = document.createElement('value');
+      value.setAttribute('name', shadowDefault.name);
+      const shadow = document.createElement('shadow');
+      shadow.setAttribute('type', shadowDefault.type);
+      const field = document.createElement('field');
+      field.setAttribute('name', shadowDefault.field);
+      field.textContent = shadowDefault.value;
+      shadow.appendChild(field);
+      value.appendChild(shadow);
+      block.appendChild(value);
+    }
+    hardwareCategory.appendChild(block);
+  }
+}
+
+function addNestedToolboxCategories(root, language, options = {}) {
   const document = root.ownerDocument;
   const categories = Array.from(root.children).filter(
     (node) => node.nodeName.toLowerCase() === 'category'
@@ -1105,7 +1385,8 @@ function addNestedToolboxCategories(root, language) {
     const groups = partitionNestedCategoryBlocks(
       parentId,
       blocks.map((block) => block.getAttribute('type')).filter(Boolean),
-      language
+      language,
+      options
     );
     if (groups.length === 0) continue;
     const byType = new Map(
@@ -1232,9 +1513,23 @@ async function loadRawSource(sourceId) {
     if (!sourceLoadPromises.has(sourceId)) {
       sourceLoadPromises.set(
         sourceId,
-        BLOCK_SOURCE_LOADERS[sourceId]().then(
-          (module) => module.default ?? module
-        )
+        (async () => {
+          let lastError;
+          for (const delayMs of [0, 300, 900]) {
+            if (delayMs > 0) {
+              await new Promise((resolve) =>
+                setTimeout(resolve, delayMs)
+              );
+            }
+            try {
+              const module = await BLOCK_SOURCE_LOADERS[sourceId]();
+              return module.default ?? module;
+            } catch (error) {
+              lastError = error;
+            }
+          }
+          throw lastError;
+        })()
       );
     }
     try {
@@ -1328,11 +1623,19 @@ async function ensureSourceIds(sourceIds) {
 function categorySourceIds(categoryIds = []) {
   const ids = [];
   for (const categoryId of categoryIds) {
+    if (CATEGORY_SOURCE_IDS[categoryId]) {
+      ids.push(...CATEGORY_SOURCE_IDS[categoryId]);
+      continue;
+    }
     let sourceCategoryId = categoryId;
     if (/^catHw|^catMedia/.test(categoryId)) {
       sourceCategoryId = categoryId.startsWith('catMedia')
         ? 'ExtendedFunction'
         : 'catAI';
+    } else if (/^catIot/.test(categoryId)) {
+      sourceCategoryId = 'catIot';
+    } else if (/^catExt/.test(categoryId)) {
+      sourceCategoryId = 'catExtensions';
     } else if (/^catAi/.test(categoryId)) {
       sourceCategoryId = 'AI';
     }
@@ -1386,6 +1689,11 @@ export function ensureMaixcam2Categories(
   return enqueueKitOperation(() =>
     ensureMaixcam2CategoriesUnlocked(categoryIds, language)
   );
+}
+
+export function preloadMaixcam2Categories(categoryIds = []) {
+  const sourceIds = categorySourceIds(categoryIds);
+  return Promise.all(sourceIds.map(loadRawSource));
 }
 
 async function ensureMaixcam2BlocksForTypesUnlocked(
@@ -1490,25 +1798,36 @@ export function initializeMaixcam2Kit(
   );
 }
 
-async function getMaixcam2ToolboxUnlocked(language = 'zh-hans') {
+async function getMaixcam2ToolboxUnlocked(
+  language = 'zh-hans',
+  options = {}
+) {
   const normalized = await initializeMaixcam2KitUnlocked(language);
-  const cached = toolboxCache.get(normalized);
+  const allowFourGigabyteModels =
+    options.allowFourGigabyteModels !== false;
+  const cacheKey = `${normalized}:${allowFourGigabyteModels ? '4g' : '1g'}`;
+  const cached = toolboxCache.get(cacheKey);
   if (cached) return cached.cloneNode(true);
   const root = Blockly.utils.xml.textToDom(toolboxConfig.toolboxXml);
   localizeToolbox(root, normalized);
   addPowerBlocksToToolbox(root);
-  addNestedToolboxCategories(root, normalized);
+  addBluetoothBlocksToToolbox(root);
+  addNestedToolboxCategories(root, normalized, {
+    allowFourGigabyteModels
+  });
   applyToolboxCategoryStyles(root);
   applyCategoryBlockColours(normalized);
-  toolboxCache.set(normalized, root.cloneNode(true));
+  toolboxCache.set(cacheKey, root.cloneNode(true));
   return root;
 }
 
-export function getMaixcam2Toolbox(language = 'zh-hans') {
-  return enqueueKitOperation(() => getMaixcam2ToolboxUnlocked(language));
+export function getMaixcam2Toolbox(language = 'zh-hans', options = {}) {
+  return enqueueKitOperation(() =>
+    getMaixcam2ToolboxUnlocked(language, options)
+  );
 }
 
-export function getMaixcam2CategoryList(language = 'zh-hans') {
+export function getMaixcam2CategoryList(language = 'zh-hans', options = {}) {
   const normalized = normalizeKitLanguage(language);
   const labels = TOOLBOX_LABELS[normalized] || TOOLBOX_LABELS['zh-hans'];
   let categoryIndex = 0;
@@ -1532,7 +1851,8 @@ export function getMaixcam2CategoryList(language = 'zh-hans') {
     for (const group of partitionNestedCategoryBlocks(
       category.id,
       category.blocks || [],
-      normalized
+      normalized,
+      options
     )) {
       const childStyle = getMaixcam2CategoryStyle(group.id);
       parent.children.push({
@@ -1592,11 +1912,13 @@ async function generateMaixcam2PythonUnlocked(
     const preamble = buildMaixPythonPreamble(
       collectMaixCodeCapabilities(workspace)
     ).trim();
-    return normalizePythonImports(
-      `${preamble ? `${preamble}\n\n` : ''}${code}`
-    ).trim();
+    return withCocopiSingletonGuard(
+      normalizePythonImports(
+        `${preamble ? `${preamble}\n\n` : ''}${code}`
+      ).trim()
+    );
   }
-  return code;
+  return withCocopiSingletonGuard(code);
 }
 
 export function generateMaixcam2Python(

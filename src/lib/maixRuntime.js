@@ -257,6 +257,10 @@ SOURCE_CODE = ${JSON.stringify(String(pythonCode || ''))}
 TARGET_PATH = ${JSON.stringify(targetPath)}
 PREVIOUS_PID = ${Number(previousPid) > 0 ? Number(previousPid) : 'None'}
 USE_EXISTING_FILE = ${useExistingFile ? 'True' : 'False'}
+LOCKED_PROGRAM_MARKER = '[COCOPI] another cocopi2 program is already running'
+PROGRAM_LOCK_PATH = '/tmp/cocopi2-user-program.lock'
+LOCK_CONFLICT_EXIT_CODE = 75
+MAX_LAUNCH_ATTEMPTS = 3
 
 
 def emit(payload):
@@ -275,6 +279,48 @@ def wait_until(predicate, timeout_seconds, interval_seconds=0.08):
 
 def python_executable():
     return shutil.which('python3') or shutil.which('python')
+
+
+def process_command(pid):
+    try:
+        return open(
+            '/proc/' + str(pid) + '/cmdline',
+            'rb'
+        ).read().replace(b'\x00', b' ').decode(
+            'utf-8',
+            errors='replace'
+        ).strip()[:240]
+    except OSError:
+        return ''
+
+
+def lock_holder_processes():
+    current_pid = os.getpid()
+    holders = []
+    for proc_name in os.listdir('/proc'):
+        if not proc_name.isdigit():
+            continue
+        pid = int(proc_name)
+        if pid == current_pid or pid <= 1:
+            continue
+        command = process_command(pid)
+        if 'ws_agent.py' in command:
+            continue
+        fd_dir = '/proc/' + proc_name + '/fd'
+        try:
+            for fd_name in os.listdir(fd_dir):
+                try:
+                    target = os.readlink(fd_dir + '/' + fd_name)
+                    if target == PROGRAM_LOCK_PATH or target.startswith(
+                        PROGRAM_LOCK_PATH + ' (deleted)'
+                    ):
+                        holders.append((pid, command or 'cocopi2 program'))
+                        break
+                except OSError:
+                    continue
+        except OSError:
+            continue
+    return holders
 
 
 def stop_launcher_daemon():
@@ -340,11 +386,14 @@ def user_processes():
         check=False
     ).stdout
     current_pid = os.getpid()
-    processes = []
+    processes = lock_holder_processes()
     markers = (
         '/root/user_latest_code.py',
+        '/root/event.py',
+        '/root/cocopi_run.py',
         '/root/ai_generated',
         '/tmp/cocopi_run_',
+        '/tmp/event',
         TARGET_PATH
     )
 
@@ -364,7 +413,10 @@ def user_processes():
             and parsed_pid == PREVIOUS_PID
             and 'python' in command.lower()
         )
-        if is_previous or any(marker in command for marker in markers):
+        already_seen = any(existing_pid == parsed_pid for existing_pid, _ in processes)
+        if not already_seen and (
+            is_previous or any(marker in command for marker in markers)
+        ):
             processes.append((parsed_pid, command[:240]))
     return processes
 
@@ -488,6 +540,140 @@ def release_display_resources():
     return [] if released else display_holder_processes()
 
 
+def start_program(python_cmd):
+    log_path = '/tmp/cocopi_run.log'
+    with open(log_path, 'wb') as log_file:
+        env = os.environ.copy()
+        env['PYTHONUNBUFFERED'] = '1'
+        started_at = time.monotonic()
+        process = subprocess.Popen(
+            [python_cmd, '-u', TARGET_PATH],
+            stdin=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            cwd='/root',
+            env=env,
+            start_new_session=True,
+            close_fds=True
+        )
+
+    output = ''
+    deadline = started_at + 0.6
+    while True:
+        exit_code = process.poll()
+        output = read_log_tail(log_path)
+        if (
+            exit_code is not None
+            or '[APP_READY]' in output
+            or time.monotonic() >= deadline
+        ):
+            break
+        time.sleep(0.05)
+    exit_code = process.poll()
+    return {
+        'pid': process.pid,
+        'running': exit_code is None,
+        'exit_code': exit_code,
+        'startup_ms': int((time.monotonic() - started_at) * 1000),
+        'output': output
+    }
+
+
+def is_lock_conflict(result):
+    return (
+        not result['running']
+        and (
+            result['exit_code'] == LOCK_CONFLICT_EXIT_CODE
+            or LOCKED_PROGRAM_MARKER in result['output']
+        )
+    )
+
+
+def launch_replacing_previous_program(python_cmd):
+    for attempt in range(1, MAX_LAUNCH_ATTEMPTS + 1):
+        launch = start_program(python_cmd)
+        if not is_lock_conflict(launch):
+            if launch['running']:
+                return {
+                    'ok': True,
+                    'stage': 'running',
+                    'running': True,
+                    'pid': launch['pid'],
+                    'startup_ms': launch['startup_ms'],
+                    'launch_attempts': attempt,
+                    'output': launch['output']
+                }
+            if launch['exit_code'] == 0:
+                return {
+                    'ok': True,
+                    'stage': 'completed',
+                    'running': False,
+                    'exit_code': launch['exit_code'],
+                    'startup_ms': launch['startup_ms'],
+                    'launch_attempts': attempt,
+                    'output': launch['output']
+                }
+            return {
+                'ok': False,
+                'stage': 'run',
+                'running': False,
+                'error': '程序启动后立即退出',
+                'exit_code': launch['exit_code'],
+                'startup_ms': launch['startup_ms'],
+                'launch_attempts': attempt,
+                'output': launch['output']
+            }
+
+        remaining_user = stop_user_programs()
+        if remaining_user:
+            return {
+                'ok': False,
+                'stage': 'already_running',
+                'running': True,
+                'pid': remaining_user[0][0],
+                'startup_ms': launch['startup_ms'],
+                'launch_attempts': attempt,
+                'error': (
+                    '设备上已有 cocopi2 程序正在运行，且无法停止旧程序，'
+                    '因此新程序未启动'
+                ),
+                'processes': [
+                    process for _, process in remaining_user
+                ],
+                'output': launch['output']
+            }
+
+        remaining_display = release_display_resources()
+        if remaining_display:
+            return {
+                'ok': False,
+                'stage': 'display_release',
+                'running': False,
+                'startup_ms': launch['startup_ms'],
+                'launch_attempts': attempt,
+                'error': '旧程序已停止，但显示或摄像头资源仍未释放',
+                'processes': [
+                    process for _, process in remaining_display
+                ],
+                'output': launch['output']
+            }
+
+        time.sleep(0.1)
+
+    holders = user_processes()
+    return {
+        'ok': False,
+        'stage': 'already_running',
+        'running': True,
+        'pid': holders[0][0] if holders else None,
+        'startup_ms': launch['startup_ms'],
+        'launch_attempts': MAX_LAUNCH_ATTEMPTS,
+        'error': '旧程序占用的运行锁仍未释放，新程序启动失败',
+        'processes': [process for _, process in holders],
+        'output': launch['output']
+    }
+
+
 def read_log_tail(log_path, limit=2000):
     try:
         with open(log_path, 'r', encoding='utf-8', errors='replace') as log_file:
@@ -537,6 +723,8 @@ def run():
         return {
             'ok': False,
             'stage': 'stop_previous',
+            'running': True,
+            'pid': remaining_user[0][0],
             'error': '无法停止上一次运行的用户程序',
             'processes': [process for _, process in remaining_user]
         }
@@ -583,70 +771,9 @@ def run():
                 'error': '写入设备脚本失败: ' + str(error)
             }
 
-    log_path = '/tmp/cocopi_run.log'
-    with open(log_path, 'wb') as log_file:
-        env = os.environ.copy()
-        env['PYTHONUNBUFFERED'] = '1'
-        started_at = time.monotonic()
-        process = subprocess.Popen(
-            [python_cmd, '-u', TARGET_PATH],
-            stdin=subprocess.DEVNULL,
-            stdout=log_file,
-            stderr=subprocess.STDOUT,
-            cwd='/root',
-            env=env,
-            start_new_session=True,
-            close_fds=True
-        )
-
-    output = ''
-    deadline = started_at + 0.6
-    while True:
-        exit_code = process.poll()
-        output = read_log_tail(log_path)
-        if (
-            exit_code is not None
-            or '[APP_READY]' in output
-            or time.monotonic() >= deadline
-        ):
-            break
-        time.sleep(0.05)
-    exit_code = process.poll()
-    running = exit_code is None
-    startup_ms = int((time.monotonic() - started_at) * 1000)
-
-    if not running and exit_code == 0:
-        return {
-            'ok': True,
-            'stage': 'completed',
-            'running': False,
-            'exit_code': exit_code,
-            'startup_ms': startup_ms,
-            'target': TARGET_PATH,
-            'output': output
-        }
-
-    if not running:
-        return {
-            'ok': False,
-            'stage': 'run',
-            'running': False,
-            'error': '程序启动后立即退出',
-            'exit_code': exit_code,
-            'startup_ms': startup_ms,
-            'output': output,
-            'target': TARGET_PATH
-        }
-
-    return {
-        'ok': True,
-        'stage': 'running',
-        'running': True,
-        'pid': process.pid,
-        'startup_ms': startup_ms,
-        'target': TARGET_PATH,
-        'output': output
-    }
+    launch = launch_replacing_previous_program(python_cmd)
+    launch['target'] = TARGET_PATH
+    return launch
 
 
 try:
@@ -690,6 +817,7 @@ import time
 
 RESULT_MARKER = ${JSON.stringify(STOP_RESULT_MARKER)}
 PREVIOUS_PID = ${Number(previousPid) > 0 ? Number(previousPid) : 'None'}
+PROGRAM_LOCK_PATH = '/tmp/cocopi2-user-program.lock'
 
 
 def emit(payload):
@@ -705,6 +833,23 @@ def process_command(pid):
         return data.decode('utf-8', errors='replace').strip()[:1000]
     except OSError:
         return ''
+
+
+def holds_program_lock(pid):
+    fd_dir = '/proc/' + str(pid) + '/fd'
+    try:
+        for fd_name in os.listdir(fd_dir):
+            try:
+                target = os.readlink(fd_dir + '/' + fd_name)
+                if target == PROGRAM_LOCK_PATH or target.startswith(
+                    PROGRAM_LOCK_PATH + ' (deleted)'
+                ):
+                    return True
+            except OSError:
+                continue
+    except OSError:
+        return False
+    return False
 
 
 def user_processes():
@@ -732,7 +877,11 @@ def user_processes():
             and pid == PREVIOUS_PID
             and 'python' in command.lower()
         )
-        if is_previous or any(marker in command for marker in markers):
+        if (
+            is_previous
+            or holds_program_lock(pid)
+            or any(marker in command for marker in markers)
+        ):
             processes.append((pid, command[:240]))
     return processes
 

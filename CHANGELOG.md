@@ -1,5 +1,87 @@
 # Changelog
 
+## Unreleased
+
+### 右侧三视图检查面板
+
+- 修改文件：`src/components/BlocklySection.jsx`、`src/components/BlocklyInspectorPanel.jsx`、`src/App.jsx`、`src/index.css`、`src/lib/i18n.jsx`、`tests/e2e/portal.spec.js`
+- 将积木编辑区底部终端移入右侧检查面板，与 Python 源代码统一管理。
+- 新增“Python 源代码 / 终端交互窗 / 串口数据显示”三个可选页签，并按当前视图切换复制、编辑、清空等操作。
+- 右侧检查面板统一使用浅色背景；Python 编辑器增加与代码滚动同步的行号栏。
+- 右侧检查面板默认宽度调整为 500px，并将中间空白分隔带压缩约 30px；“转为积木”改为图标按钮。
+- 积木工具箱默认保持 150px，分类文字超长时按内容自动扩宽，避免二级分类名称被截断。
+- 串口数据从设备输出中单独收集并保留去重、噪声过滤和自动滚动；清空日志时同步重置过滤窗口。
+- 移动端默认保持积木画布，通过“展开右侧面板”覆盖显示检查面板，并可从右上角关闭。
+- 验证：ESLint、全量单元测试、生产构建、Playwright 页签切换测试、桌面与移动端截图检查。
+
+### 新增应用广场匿名分享
+
+- 修改文件：`src/App.jsx`、`src/components/AppSquarePage.jsx`、`src/components/AppSquareShareModal.jsx`、`src/components/AppSquareAdminPage.jsx`、`src/components/BlocklySection.jsx`、`src/lib/appSquare.js`、`src/data/squareApps.js`、`server/appSquare.js`、`server/appSquareStore.js`、`server/appSquareModeration.js`、`server/index.js`、`server/vercelHandler.js`、`vite.config.js`、`nginx.conf`、`nginx.https.conf.example`、`tests/appSquare.test.js`、`tests/appSquareServer.test.js`、`tests/e2e/portal.spec.js`
+- 新增“应用广场”一级导航和示例应用卡片，支持搜索、分类筛选、详情、下载 XML/Python 和载入积木编辑区。
+- 新增匿名分享弹窗，一键发布当前 Blockly 程序与 Python 代码，不要求账号。
+- 新增服务端持久化、匿名管理凭证、自动敏感信息/危险操作检查、待审核状态和管理员批准/拒绝入口。
+- 自托管支持原子 JSON 存储，生产环境可配置 PostgreSQL；Vercel 部署要求 PostgreSQL。
+- 应用导入沿用 Blockly XML/Python 转换链路，可直接二次编辑，且不会自动在设备上运行。
+- 验证：服务端存储与审核单测、匿名提交、管理员批准、应用下载和导入二编 Playwright、生产构建。
+
+### 修复相机与电源控制及分类首次加载
+
+- 修改文件：`maixcam2-block-kit/blocks/maixcam2_power.js`、`src/lib/maixcam2Kit.js`、`src/lib/maixRuntime.js`、`src/components/BlocklySection.jsx`、`tests/maixcam2Kit.test.js`、`tests/maixRuntime.test.js`、`tests/e2e/portal.spec.js`
+- 舵机和电机改为在对应积木执行位置懒加载 `CocoPi` 与 PCA9685，不再在文件顶部抢在相机初始化前占用硬件。
+- 修正六路电机映射：M1/M2 使用 `0x41` 的 `F/E`，M3–M6 使用 `0x40` 的 `C/D/E/F`，方向通过速度正负控制。
+- 物联网、扩展模块、文件和串口源码增加动态导入重试，并在编辑器就绪后后台预热，避免首次点击提示加载失败。
+- AI 视觉、LLM、4G 和 AI 听觉改为按二级分类加载所需模块；修复旧拼音语音积木调用已移除的 `Blockly.Mutator`、`Field.setText` 和 `appendInput_` 导致的“功能加载失败”。
+- 移除 AI 听觉中的语音转拼音初始化、拼音词表、声调、开始、停止、暂停和结果共 7 块积木，工具箱类型总数调整为 460。
+- 移除物联网中的“IFTTT 与 ThingSpeak”二级分类及 6 块积木；移除基础硬件“其他”分类中的画布尺寸独立入口，作为内部子积木保留。工具箱类型总数调整为 453。
+- 验证：单元测试、首次点击分类 Playwright、相机后接舵机/电机代码顺序 Playwright、真机 `CocoPi` API 探测。
+- 生成程序启动时增加设备级单实例锁；每次新运行会先通过锁文件定位并终止旧进程，再启动新程序。
+- 若启动瞬间仍发生锁竞争，部署脚本会再次清理持锁进程并重试新程序；只有旧进程无法终止时才阻止新启动，避免两个舵机/电机控制循环同时写角度。
+
+### 补齐参考项目工具箱缺失积木
+
+- 修改文件：`maixcam2-block-kit/toolbox.json`、`maixcam2-block-kit/manifest.json`、`maixcam2-block-kit/blocks/maixcam2_extension.js`、`src/lib/maixcam2Kit.js`、`src/lib/maixcam2Groups.js`、`src/lib/maixcam2CategoryStyles.js`、`src/components/BlocklySection.jsx`、`tests/maixcam2Kit.test.js`、`tests/maixcam2Groups.test.js`、`tests/e2e/portal.spec.js`
+- 对比参考 CocoBlockly 左侧工具箱后补齐 90 个缺失 block type，工具箱由 377 个类型扩展到 467 个。
+- 新增“文件”“物联网”“扩展模块”一级分类，并把串口分类扩展为完整“串口通信”。
+- 基础硬件新增输入/输出、运动传感器、屏幕和系统分组；人工智能新增边缘检测、NumPy 神经网络和旧拼音语音积木。
+- 物联网拆分为 Wi-Fi、Web 服务、云端，扩展模块拆分为灯带、蜂鸣器与时钟，避免长飞出层在 Blockly 13 中触发分类切换异常。
+- 修复 Blockly 13 长飞出层逐块销毁时的兼容问题，并移除云端、ThingSpeak 与串口多值积木中不兼容的旧 mutator 初始化。
+- 新增串口、文件、灯带等积木资产，并验证 467 个工具箱类型均有积木定义和 Python 生成器。
+- 验证：`npm test`、`npm run lint`、`npm run build`、Playwright 新增分类与生成器测试。
+
+### 使用说明页接入完整平台手册
+
+- 修改文件：`src/components/UsageGuidePage.jsx`、`src/components/DetailedUsageGuidePage.jsx`、`src/lib/simpleMarkdown.js`、`docs/cocopi-platform-complete-user-guide.md`、`public/guide-assets/cocopi-platform-user-guide/`、`tests/simpleMarkdown.test.js`、`tests/usageGuideContent.test.js`、`tests/e2e/portal.spec.js`
+- 简体中文使用说明页直接读取并渲染完整 Markdown 手册，避免网页与本地文档重复维护。
+- 新增桌面侧边目录、移动端固定目录面板、章节锚点、代码复制、表格横向滚动和 9 张平台截图。
+- 统一详细使用说明页左右两栏的底部留白，并让桌面目录在视口内独立滚动到最后一个章节。
+- 繁体中文和英文继续保留原有本地化简明指南。
+- 验证：Markdown 解析测试、内容与图片完整性测试、桌面和移动端 Playwright、`npm test`、`npm run build`。
+
+### 新增 cocopi2 蓝牙数据积木
+
+- 修改文件：`maixcam2-block-kit/blocks/maixcam2_bluetooth.js`、`maixcam2-block-kit/toolbox.json`、`maixcam2-block-kit/manifest.json`、`src/lib/maixcam2Groups.js`、`src/lib/maixcam2CategoryStyles.js`、`src/lib/maixcam2Kit.js`、`src/components/BlocklySection.jsx`、积木三语言消息、`tests/maixcam2Kit.test.js`、`tests/maixcam2Groups.test.js`、`tests/e2e/portal.spec.js`
+- 在“基础硬件”下新增“蓝牙”二级分类。
+- 提供蓝牙使能、设备扫描、设备数量/地址、BLE 连接、断开、UTF-8 文本发送、通知接收、接收清空和连接状态积木。
+- 默认使用 Nordic UART 服务 UUID，也允许在连接积木中填写目标设备的服务、写入和通知 UUID。
+- Bleak 的 asyncio 事件循环运行在后台线程，积木生成的同步主循环不会被阻塞。
+- 新增“蓝牙发送”和“蓝牙接收”两个样例，展示扫描、连接、连接判断、文本发送、通知读取和接收清空。
+- 新增 BLE GATT 服务端积木，支持广播 Nordic UART 服务、等待客户端连接、接收写入数据和发送通知；新增“双机蓝牙服务端”样例。
+- 真机验证：`bleak 3.1.0`、`bluetoothctl` 控制器开启、3 秒扫描发现 40 个 BLE 设备；伪客户端验证发送、通知接收和清空链路。
+- 验证：`npm test`、`npm run build`、Playwright 蓝牙分类与积木交互测试。
+
+### 新增书包与 AI 代码转积木
+
+- 修改文件：`src/components/BlocklySection.jsx`、`src/components/BlocklyBackpack.jsx`、`src/lib/blocklyBackpack.js`、`src/lib/pythonToBlocks.js`、`src/lib/maixcam2Kit.js`、`src/App.jsx`、`src/lib/i18n.jsx`、`tests/blocklyBackpack.test.js`、`tests/pythonToBlocks.test.js`、`tests/e2e/portal.spec.js`
+- 新增书包面板，可保存完整程序，也可通过积木右键菜单保存积木片段。
+- 书包使用 IndexedDB 持久化，并保留 localStorage 降级。
+- AI 生成的 Python 会同步转换为 Blockly 工作区。
+- 变量赋值、数学表达式、比较、`if/else`、`while`、函数定义/调用、相机、画布、屏幕、绘图、延时和打印会转换为原生积木。
+- 无法无损映射为原生积木的语句或表达式使用自定义 Python 积木保存，生成时保留原始 Python。
+- 自动吸收屏幕初始化已负责的显示常量、字体和标准显示包装函数，减少 AI 模板重复积木。
+- 自动删除原生积木已覆盖且后续未使用的 `maix`、`os`、`base64`、`time` 等导入积木。
+- 支持通用 for-each、人脸检测/字段、range 循环、列表追加、随机数和多行绘图调用映射，并将顶层积木自动串联。
+- 验证：`npm test`、`npm run lint`、`npm run build`、Playwright 桌面与移动端交互测试。
+
 ## v1.0.22 - 2026-11-26
 
 ### 全站品牌统一为 cocopi2
